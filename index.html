@@ -18,16 +18,16 @@
   --muted:     #8A9BB0;
   --text:      #1A2335;
   --text-soft: #4A5D78;
-  --blue:      #4A7DAA;        /* primary accent */
-  --blue-lt:   #EBF2F9;        /* tint for badges */
-  --blue-dark: #2E5A82;        /* hover */
-  --silver:    #B8C8D8;        /* secondary */
+  --blue:      #2A3F5A;        /* primary accent - deep navy */
+  --blue-lt:   #E8ECF2;        /* tint for badges */
+  --blue-dark: #1A2A3F;        /* hover - darker navy */
+  --silver:    #C0C8D0;        /* secondary - silver */
   --gold:      #C9A96E;        /* points highlight */
   --gold-lt:   #FBF5EC;
   --radius:    12px;
   --radius-lg: 20px;
-  --shadow:    0 2px 16px rgba(74,125,170,0.08);
-  --shadow-md: 0 4px 24px rgba(74,125,170,0.14);
+  --shadow:    0 2px 16px rgba(26,42,63,0.10);
+  --shadow-md: 0 4px 24px rgba(26,42,63,0.16);
   --font-en:   'Cormorant Garamond', serif;
   --font-th:   'Sarabun', sans-serif;
   --transition: 0.22s ease;
@@ -56,12 +56,50 @@ a { color: inherit; text-decoration: none; }
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   gap: 4px;
-  background: linear-gradient(135deg, #4A7DAA 0%, #2E5A82 100%);
+  background: linear-gradient(135deg, #2A3F5A 0%, #1A2A3F 100%);
   color: white; border-radius: 50%;
   user-select: none;
 }
 .logo-placeholder .en { font-family: var(--font-en); font-weight: 500; letter-spacing: 0.08em; line-height: 1; }
 .logo-placeholder .th { font-family: var(--font-th); font-weight: 300; letter-spacing: 0.04em; line-height: 1; }
+
+/* Logo Image Styles */
+.landing-logo-img {
+  max-width: 220px;
+  width: 100%;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.loading-logo-img {
+  width: 140px;
+  border-radius: var(--radius);
+}
+.app-logo-sm img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Verify Input Mobile Layout */
+.verify-input-row {
+  display: flex;
+  gap: 8px;
+}
+.verify-input-row input {
+  flex: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+@media (max-width: 480px) {
+  .verify-input-row {
+    flex-direction: column;
+  }
+  .verify-input-row button {
+    width: 100%;
+  }
+}
 
 /* ─── SCREENS ──────────────────────────────────── */
 .screen { display: none; min-height: 100dvh; }
@@ -72,7 +110,7 @@ a { color: inherit; text-decoration: none; }
 ═══════════════════════════════════════════════════ */
 #screen-landing {
   align-items: center; justify-content: center;
-  background: linear-gradient(160deg, #F0F6FC 0%, #FFFFFF 60%, #EBF2F9 100%);
+  background: linear-gradient(160deg, #F0F4F8 0%, #FFFFFF 60%, #E8ECF2 100%);
   padding: 40px 24px;
   position: relative; overflow: hidden;
 }
@@ -81,7 +119,7 @@ a { color: inherit; text-decoration: none; }
   position: absolute; top: -80px; right: -80px;
   width: 300px; height: 300px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(74,125,170,0.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(42,63,90,0.08) 0%, transparent 70%);
 }
 .landing-card {
   background: var(--surface); border-radius: var(--radius-lg);
@@ -579,10 +617,7 @@ a { color: inherit; text-decoration: none; }
 
 <!-- ══════ LOADING ══════ -->
 <div id="screen-loading" class="screen active">
-  <div class="logo-placeholder">
-    <span class="en">SS</span>
-    <span class="th">สาวลักษณ์ซิลเวอร์</span>
-  </div>
+  <img src="elements/logo.jpg" alt="Saowaluk" class="loading-logo-img" />
   <div class="spinner" style="margin:0"></div>
   <span>กำลังโหลด…</span>
 </div>
@@ -592,10 +627,7 @@ a { color: inherit; text-decoration: none; }
   <div class="landing-card">
     <div class="landing-logo-wrap">
       <button class="landing-logo-btn" id="logoBtn" aria-label="เข้าสู่ระบบ">
-        <div class="logo-placeholder">
-          <span class="en">SS</span>
-          <span class="th">สาวลักษณ์ซิลเวอร์</span>
-        </div>
+        <img src="elements/logo.jpg" alt="Saowaluk" class="landing-logo-img" />
       </button>
     </div>
     <div class="landing-brand">
@@ -699,10 +731,7 @@ a { color: inherit; text-decoration: none; }
   <div class="app-header">
     <div class="app-header-top">
       <div class="app-logo-sm">
-        <div class="logo-placeholder">
-          <span class="en">SS</span>
-          <span class="th">สาวลักษณ์</span>
-        </div>
+        <img src="elements/logo.jpg" alt="Saowaluk" />
         <div class="brand-text">
           <h3>Saowaluk Silver</h3>
           <span>Jongtaweesuk Shop</span>
@@ -889,9 +918,9 @@ a { color: inherit; text-decoration: none; }
     <!-- Manual input -->
     <div class="form-group" style="margin-bottom:8px">
       <label>กรอกโค้ดด้วยตนเอง</label>
-      <div style="display:flex;gap:8px">
-        <input type="text" id="verifyCodeInput" placeholder="xxxx-xxxx-xxxx-xxxx" style="flex:1;text-transform:uppercase;letter-spacing:0.08em" />
-        <button class="btn-primary" id="btnVerifyCode" style="white-space:nowrap">ตรวจสอบ</button>
+      <div class="verify-input-row">
+        <input type="text" id="verifyCodeInput" placeholder="xxxx-xxxx-xxxx-xxxx" />
+        <button class="btn-primary" id="btnVerifyCode">ตรวจสอบ</button>
       </div>
     </div>
 
