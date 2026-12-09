@@ -428,6 +428,7 @@ a { color: inherit; text-decoration: none; }
 .redeem-item .info .code { font-size: 0.72rem; color: var(--blue); font-family: monospace; letter-spacing: 0.08em; }
 .redeem-item .info .date { font-size: 0.7rem; color: var(--muted); }
 .redeem-item .pts { font-size: 0.82rem; color: var(--gold); font-weight: 600; white-space: nowrap; }
+.redeem-item { align-items: flex-start; }
 
 /* ═══════════════════════════════════════════════════
    ADMIN
@@ -802,6 +803,7 @@ a { color: inherit; text-decoration: none; }
     <div class="product-modal-name" id="pmName">—</div>
     <div class="product-modal-name-th" id="pmNameTh">—</div>
     <div class="product-modal-price" id="pmPrice">—</div>
+    <div id="pmTags" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
     <div class="product-modal-desc" id="pmDesc">—</div>
     <div class="product-modal-points">
       <span>💰</span>
@@ -820,6 +822,7 @@ a { color: inherit; text-decoration: none; }
     <div class="admin-tabs">
       <button class="admin-tab-btn active" data-atab="customers">ลูกค้า</button>
       <button class="admin-tab-btn" data-atab="promos">โปรโมชัน</button>
+      <button class="admin-tab-btn" data-atab="verify">ตรวจสอบโค้ด</button>
     </div>
   </div>
 
@@ -861,6 +864,55 @@ a { color: inherit; text-decoration: none; }
     <div class="promo-admin-list" id="promoAdminList">
       <div style="text-align:center;padding:30px;color:var(--muted)">กำลังโหลด…</div>
     </div>
+  </div>
+
+  <!-- VERIFY TAB -->
+  <div class="admin-tab-pane" id="atab-verify">
+    <div class="section-title">ตรวจสอบ &amp; Activate โค้ด</div>
+
+    <!-- Camera scan -->
+    <div style="margin-bottom:16px">
+      <button class="btn-primary" id="btnScanQR" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px">
+        <span>📷</span><span>สแกน QR Code ด้วยกล้อง</span>
+      </button>
+      <div id="scanNotSupported" style="display:none;font-size:0.78rem;color:var(--muted);text-align:center;margin-top:6px">
+        อุปกรณ์นี้ไม่รองรับการสแกน QR — กรุณากรอกโค้ดด้านล่างแทน
+      </div>
+    </div>
+
+    <!-- Camera preview -->
+    <div id="scanArea" style="display:none;margin-bottom:16px;border-radius:var(--radius);overflow:hidden;position:relative;background:#000;aspect-ratio:4/3">
+      <video id="scanVideo" autoplay playsinline style="width:100%;height:100%;object-fit:cover"></video>
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">
+        <div style="width:200px;height:200px;border:3px solid var(--gold);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,0.4)"></div>
+      </div>
+      <button id="btnStopScan" style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.6);color:white;border:none;border-radius:20px;padding:6px 14px;font-size:0.82rem;cursor:pointer">หยุดสแกน</button>
+    </div>
+
+    <!-- Manual input -->
+    <div class="form-group" style="margin-bottom:8px">
+      <label>กรอกโค้ดด้วยตนเอง</label>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="verifyCodeInput" placeholder="xxxx-xxxx-xxxx-xxxx" style="flex:1;text-transform:uppercase;letter-spacing:0.08em" />
+        <button class="btn-primary" id="btnVerifyCode" style="white-space:nowrap">ตรวจสอบ</button>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div id="verifyResult" style="display:none;margin-top:20px;padding:16px;background:var(--blue-lt);border-radius:var(--radius);border:1px solid var(--blue)">
+      <div style="font-size:0.78rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--blue-dark);margin-bottom:10px">ผลการตรวจสอบ</div>
+      <div class="stat-grid" style="margin-bottom:12px">
+        <div class="stat-card"><div class="label">โปรโมชัน</div><div class="value" id="vrPromoName" style="font-size:1rem">—</div></div>
+        <div class="stat-card"><div class="label">สมาชิก</div><div class="value" id="vrCustomer" style="font-size:1rem">—</div></div>
+      </div>
+      <div style="font-size:0.82rem;color:var(--muted);margin-bottom:4px">โค้ด: <span id="vrCode" style="font-family:monospace;color:var(--blue-dark);font-weight:600"></span></div>
+      <div style="font-size:0.82rem;color:var(--muted);margin-bottom:16px">วันที่แลก: <span id="vrDate"></span></div>
+      <div id="vrActivatedBadge" style="display:none;padding:10px 16px;background:#d4edda;border-radius:8px;color:#155724;font-weight:600;text-align:center;margin-bottom:12px">
+        ✅ โค้ดนี้ถูก Activate แล้ว
+      </div>
+      <button class="btn-primary" id="btnActivate" style="width:100%">🔓 Activate โค้ดนี้</button>
+    </div>
+    <div id="verifyError" style="display:none;margin-top:16px;padding:14px;background:#fff3f3;border-radius:var(--radius);border:1px solid #f8c;color:#c00;text-align:center;font-size:0.88rem"></div>
   </div>
 </div>
 
@@ -932,14 +984,51 @@ a { color: inherit; text-decoration: none; }
     <button class="modal-close" id="closeCodePool">✕</button>
     <h3>อัปโหลดโค้ด</h3>
     <p id="codePoolPromoName" style="font-size:0.82rem;color:var(--muted)">—</p>
+
+    <!-- Auto-generate section -->
+    <div style="background:var(--blue-lt);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px">
+      <div style="font-size:0.78rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--blue-dark);margin-bottom:10px">Auto-generate</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="number" id="genCount" min="1" max="500" value="10"
+          style="width:80px;padding:9px 12px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:0.9rem;text-align:center;outline:none;background:white"
+          placeholder="จำนวน" />
+        <span style="font-size:0.82rem;color:var(--text-soft);flex:1">โค้ด · pattern <code style="background:white;padding:2px 6px;border-radius:4px;font-size:0.78rem">xxxx-xxxx-xxxx-xxxx</code></span>
+        <button class="btn-add" id="btnGenCodes" style="padding:9px 16px;font-size:0.82rem">สร้าง</button>
+      </div>
+    </div>
+
     <div class="form-group">
       <label>โค้ด (1 บรรทัด หรือ comma-separated)</label>
       <textarea id="codePoolInput" rows="6" style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:0.85rem;resize:vertical;font-family:monospace" placeholder="CODE001&#10;CODE002&#10;CODE003"></textarea>
     </div>
+    <div style="font-size:0.75rem;color:var(--muted);margin:-8px 0 12px" id="codeCountLabel"></div>
     <div class="form-actions">
       <button class="btn-ghost" id="closeCodePool2">ยกเลิก</button>
-      <button class="btn-primary" id="btnUploadCodes">อัปโหลด</button>
+      <button class="btn-primary" id="btnUploadCodes">อัปโหลดทั้งหมด</button>
     </div>
+  </div>
+</div>
+
+<!-- QR Code Modal (Customer) -->
+<div class="modal-overlay hidden" id="qrModal">
+  <div class="modal-box" style="max-width:340px;text-align:center">
+    <button class="modal-close" id="closeQrModal">✕</button>
+    <h3 style="margin-bottom:4px">QR Code</h3>
+    <p id="qrModalCode" style="font-size:0.82rem;color:var(--muted);font-family:monospace;letter-spacing:0.08em;margin-bottom:16px">—</p>
+    <div id="qrCanvas" style="display:flex;justify-content:center;margin-bottom:16px"></div>
+    <p style="font-size:0.78rem;color:var(--muted)">แสดง QR นี้ให้พนักงาน<br>เพื่อ Activate โค้ด</p>
+  </div>
+</div>
+
+<!-- Post-Redeem Popup (Customer) -->
+<div class="modal-overlay hidden" id="redeemSuccessModal">
+  <div class="modal-box" style="max-width:340px;text-align:center">
+    <div style="font-size:3rem;margin-bottom:12px">🎉</div>
+    <h3>แลกแต้มสำเร็จ!</h3>
+    <p style="color:var(--muted);font-size:0.88rem;margin:12px 0">โค้ดของคุณ:</p>
+    <div id="redeemSuccessCode" style="font-family:monospace;font-size:1.1rem;font-weight:700;color:var(--blue-dark);background:var(--blue-lt);padding:12px;border-radius:8px;letter-spacing:0.1em;margin-bottom:16px">—</div>
+    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:20px">ดูโค้ดและสร้าง QR ได้ที่แท็บ <strong>ประวัติ</strong></p>
+    <button class="btn-primary" id="btnGoToHistory" style="width:100%">ไปที่ประวัติ →</button>
   </div>
 </div>
 
@@ -957,7 +1046,7 @@ import {
   addBill, getBills, deleteBill, updateBill,
   getPromoItems, addPromoItem, updatePromoItem, deletePromoItem,
   uploadCodePool, getCodePoolStats,
-  redeemPromo, getRedemptions,
+  redeemPromo, getRedemptions, getRedemptionByCode, activateRedemption,
   writeAuthLog, BAHT_PER_POINT
 } from './firebase.js';
 
@@ -997,40 +1086,34 @@ function fmtDate(ts) {
 function fmtMoney(n) { return '฿' + Number(n).toLocaleString(); }
 
 /* ═══════════════════════════════════════════════
-   CATALOG DATA (5 mockup products)
+   CATALOG — โหลดจาก catalog/*.json + catalog/images/
+   เพิ่มสินค้าใหม่: วาง p6.json ใน catalog/ แล้วเพิ่ม 'p6' ด้านล่าง
 ═══════════════════════════════════════════════ */
-const CATALOG = [
-  {
-    id: 'p1', cat: 'earring',
-    name: 'ต่างหูเงิน Water Drop', nameEn: 'Silver Water Drop Earrings',
-    price: 590, desc: 'ต่างหูรูปหยดน้ำ เงินแท้ 925 ขัดเงาเรียบหรู เบาสบาย เหมาะกับทุกโอกาส',
-    badge: 'เงินแท้ 925'
-  },
-  {
-    id: 'p2', cat: 'necklace',
-    name: 'สร้อยคอเงิน Crescent Moon', nameEn: 'Silver Crescent Moon Necklace',
-    price: 980, desc: 'สร้อยคอพระจันทร์เสี้ยว เงินแท้ 925 ความยาว 18 นิ้ว พร้อมกล่องของขวัญ',
-    badge: 'ขายดี'
-  },
-  {
-    id: 'p3', cat: 'bracelet',
-    name: 'กำไลข้อมือ Infinity', nameEn: 'Silver Infinity Bracelet',
-    price: 750, desc: 'กำไลลายอินฟินิตี้ เงินแท้ 925 ปรับขนาดได้ น้ำหนักเบา ไม่ก่อให้เกิดการแพ้',
-    badge: 'เงินแท้ 925'
-  },
-  {
-    id: 'p4', cat: 'earring',
-    name: 'ต่างหู Stud Minimal', nameEn: 'Silver Stud Earrings',
-    price: 420, desc: 'ต่างหูเม็ดกลมมินิมอล เงินแท้ 925 เส้นผ่าศูนย์กลาง 6mm ใส่ทุกวันได้ไม่เบื่อ',
-    badge: ''
-  },
-  {
-    id: 'p5', cat: 'ring',
-    name: 'แหวนเงิน Thin Band', nameEn: 'Silver Thin Band Ring',
-    price: 650, desc: 'แหวนเงินแท้ 925 แบบแถบบาง ดีไซน์เรียบหรู ใส่ซ้อนหลายวงได้ มีให้เลือกหลายไซส์',
-    badge: 'มีหลายไซส์'
-  }
-];
+const CATALOG_CODES = ['p1', 'p2', 'p3', 'p4', 'p5'];
+let CATALOG = [];
+
+async function loadCatalog() {
+  const results = await Promise.allSettled(
+    CATALOG_CODES.map(code =>
+      fetch(`catalog/${code}.json`).then(r => r.ok ? r.json() : null)
+    )
+  );
+  CATALOG = results
+    .filter(r => r.status === 'fulfilled' && r.value)
+    .map(r => {
+      const d = r.value;
+      return {
+        id:       d.prod_code,
+        cat:      d.prod_category || 'other',
+        name:     d.prod_name,
+        nameEn:   d.prod_name,
+        price:    d.prod_price,
+        desc:     d.prod_detail,
+        shortDesc: d.prod_short_description,
+        tags:     Array.isArray(d.prod_tags) ? d.prod_tags : []
+      };
+    });
+}
 
 const CAT_ICONS = {
   earring: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="6" r="3"/><path d="M12 9v7c0 2.5-3 4-3 4"/></svg>`,
@@ -1052,16 +1135,22 @@ function renderCatalog(filter = 'all', search = '') {
   grid.innerHTML = items.map(p => `
     <div class="product-card" data-id="${p.id}">
       <div class="product-img">
-        <div class="product-img-placeholder">
+        <img
+          src="catalog/images/${p.id}.jpg"
+          alt="${p.name}"
+          style="width:100%;height:100%;object-fit:cover"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
+        />
+        <div class="product-img-placeholder" style="display:none">
           ${CAT_ICONS[p.cat] || CAT_ICONS.ring}
-          <span>${p.nameEn.split(' ').slice(-1)[0].toUpperCase()}</span>
+          <span>${p.id.toUpperCase()}</span>
         </div>
       </div>
       <div class="product-info">
         <div class="product-name">${p.name}</div>
-        <div class="product-name-en">${p.nameEn}</div>
+        <div class="product-name-en">${p.shortDesc || ''}</div>
         <div class="product-price">${fmtMoney(p.price)}</div>
-        ${p.badge ? `<div class="product-badge">${p.badge}</div>` : ''}
+        ${p.tags.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">${p.tags.map(t => `<span class="product-badge">${t}</span>`).join('')}</div>` : ''}
       </div>
     </div>
   `).join('');
@@ -1070,14 +1159,23 @@ function renderCatalog(filter = 'all', search = '') {
     card.addEventListener('click', () => {
       const p = CATALOG.find(x => x.id === card.dataset.id);
       if (!p) return;
-      document.getElementById('pmName').textContent = p.nameEn;
-      document.getElementById('pmNameTh').textContent = p.name;
+      document.getElementById('pmName').textContent = p.name;
+      document.getElementById('pmNameTh').textContent = p.shortDesc || '';
       document.getElementById('pmPrice').textContent = fmtMoney(p.price);
       document.getElementById('pmDesc').textContent = p.desc;
-      document.getElementById('pmCategory').textContent = p.nameEn.split(' ').slice(-1)[0].toUpperCase();
       document.getElementById('pmPoints').textContent = Math.floor(p.price / BAHT_PER_POINT) + ' แต้ม';
-      // update icon
-      document.querySelector('.product-modal-img .product-img-placeholder svg').outerHTML = CAT_ICONS[p.cat];
+      document.getElementById('pmTags').innerHTML = p.tags.map(t => `<span class="product-badge" style="font-size:0.75rem;padding:3px 10px">${t}</span>`).join('');
+      // รูปสินค้า modal
+      const modalImgBox = document.querySelector('.product-modal-img');
+      modalImgBox.innerHTML = `
+        <img src="catalog/images/${p.id}.jpg" alt="${p.name}"
+          style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius)"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+        <div class="product-img-placeholder" style="display:none;width:100%;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:8px">
+          ${CAT_ICONS[p.cat] || CAT_ICONS.ring}
+          <span style="font-size:0.7rem;letter-spacing:0.06em">${p.id.toUpperCase()}</span>
+        </div>
+      `;
       showModal('productModal');
     });
   });
@@ -1175,7 +1273,9 @@ function renderRedeemTab() {
         currentLedger = await getLedger(currentUser.phoneNumber);
         currentRedemptions = await getRedemptions(currentUser.phoneNumber);
         renderPointsTab(); renderRedeemTab(); renderHistoryTab();
-        toast(`🎉 แลกสำเร็จ! โค้ด: ${code}`, 'success');
+        // Show post-redeem success popup
+        document.getElementById('redeemSuccessCode').textContent = code;
+        document.getElementById('redeemSuccessModal').classList.remove('hidden');
       } catch (e) { toast(e.message, 'error'); btn.disabled = false; btn.textContent = 'แลก'; }
     });
   });
@@ -1191,10 +1291,14 @@ function renderHistoryTab() {
         <div class="icon">🎁</div>
         <div class="info">
           <div class="name">${r.itemName}</div>
-          <div class="code">${r.code}</div>
+          <div class="code" style="font-family:monospace;font-size:0.82rem">${r.code}</div>
           <div class="date">${fmtDate(r.redeemedAt)}</div>
+          ${r.activated ? `<div style="display:inline-block;margin-top:4px;padding:2px 10px;background:#d4edda;color:#155724;border-radius:20px;font-size:0.72rem;font-weight:600">✅ ใช้แล้ว</div>` : `<div style="display:inline-block;margin-top:4px;padding:2px 10px;background:#fff3cd;color:#856404;border-radius:20px;font-size:0.72rem;font-weight:600">⏳ รอ Activate</div>`}
         </div>
-        <div class="pts">-${r.pointsCost} แต้ม</div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <div class="pts">-${r.pointsCost} แต้ม</div>
+          <button class="btn-ghost" data-code="${r.code}" data-id="${r.id}" onclick="showQRModal(this.dataset.code)" style="font-size:0.75rem;padding:4px 10px">📱 QR</button>
+        </div>
       </div>
     `).join('');
   }
@@ -1515,10 +1619,37 @@ document.getElementById('btnSavePromo').addEventListener('click', async () => {
   toast('บันทึกสำเร็จ', 'success'); hideModal('promoModal'); loadAdminPromos();
 });
 
+/* ─── Auto-generate codes ───────────────────────── */
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ตัดตัวที่สับสน O,0,I,1
+  const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `${seg()}-${seg()}-${seg()}-${seg()}`;
+}
+
+function updateCodeCountLabel() {
+  const textarea = document.getElementById('codePoolInput');
+  const codes = textarea.value.split(/[\n,]/).map(c => c.trim()).filter(Boolean);
+  const lbl = document.getElementById('codeCountLabel');
+  lbl.textContent = codes.length ? `${codes.length} โค้ดในกล่องด้านบน` : '';
+}
+
+document.getElementById('btnGenCodes').addEventListener('click', () => {
+  const count = Math.min(Math.max(parseInt(document.getElementById('genCount').value) || 1, 1), 500);
+  const existing = document.getElementById('codePoolInput').value.trim();
+  const newCodes = Array.from({ length: count }, generateCode).join('\n');
+  document.getElementById('codePoolInput').value = existing ? existing + '\n' + newCodes : newCodes;
+  updateCodeCountLabel();
+  toast(`สร้าง ${count} โค้ดแล้ว`, 'success');
+});
+
+document.getElementById('codePoolInput').addEventListener('input', updateCodeCountLabel);
+
 function openCodePool(id, name) {
   codePoolPromoId = id;
   document.getElementById('codePoolPromoName').textContent = name;
   document.getElementById('codePoolInput').value = '';
+  document.getElementById('codeCountLabel').textContent = '';
+  document.getElementById('genCount').value = 10;
   showModal('codePoolModal');
 }
 document.getElementById('closeCodePool').addEventListener('click', () => hideModal('codePoolModal'));
@@ -1526,7 +1657,7 @@ document.getElementById('closeCodePool2').addEventListener('click', () => hideMo
 document.getElementById('btnUploadCodes').addEventListener('click', async () => {
   const raw = document.getElementById('codePoolInput').value;
   const codes = raw.split(/[\n,]/).map(c => c.trim()).filter(Boolean);
-  if (!codes.length) { toast('ไม่มีโค้ด', 'error'); return; }
+  if (!codes.length) { toast('ไม่มีโค้ด กรุณาพิมพ์หรือ generate ก่อน', 'error'); return; }
   await uploadCodePool(codePoolPromoId, codes);
   toast(`อัปโหลด ${codes.length} โค้ดสำเร็จ`, 'success');
   hideModal('codePoolModal'); loadAdminPromos();
@@ -1535,11 +1666,182 @@ document.getElementById('btnUploadCodes').addEventListener('click', async () => 
 /* Modal product close */
 document.getElementById('closeProductModal').addEventListener('click', () => hideModal('productModal'));
 
+/* ═══════════════════════════════════════════════
+   POST-REDEEM POPUP
+═══════════════════════════════════════════════ */
+document.getElementById('btnGoToHistory').addEventListener('click', () => {
+  hideModal('redeemSuccessModal');
+  // Switch to history tab
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  const histBtn = document.querySelector('.tab-btn[data-tab="history"]');
+  if (histBtn) histBtn.classList.add('active');
+  document.getElementById('tab-history').classList.add('active');
+});
+
+/* ═══════════════════════════════════════════════
+   QR CODE MODAL (Customer)
+═══════════════════════════════════════════════ */
+// Load qrcode.js library lazily
+let QRCodeLib = null;
+async function ensureQRLib() {
+  if (QRCodeLib) return;
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  QRCodeLib = window.QRCode;
+}
+
+window.showQRModal = async function(code) {
+  document.getElementById('qrModalCode').textContent = code;
+  const canvas = document.getElementById('qrCanvas');
+  canvas.innerHTML = '';
+  document.getElementById('qrModal').classList.remove('hidden');
+  try {
+    await ensureQRLib();
+    new QRCodeLib(canvas, {
+      text: code,
+      width: 220, height: 220,
+      colorDark: '#1b3a6b',
+      colorLight: '#ffffff',
+      correctLevel: QRCodeLib.CorrectLevel.M
+    });
+  } catch (e) {
+    canvas.innerHTML = `<div style="padding:20px;color:var(--muted);font-size:0.82rem">ไม่สามารถสร้าง QR ได้<br>โค้ด: ${code}</div>`;
+  }
+};
+document.getElementById('closeQrModal').addEventListener('click', () => {
+  hideModal('qrModal');
+  document.getElementById('qrCanvas').innerHTML = '';
+});
+
+/* ═══════════════════════════════════════════════
+   ADMIN VERIFY / ACTIVATE
+═══════════════════════════════════════════════ */
+let currentVerifyRedemption = null;
+let scanStream = null;
+let scanInterval = null;
+
+// Check camera support on load
+(function checkCameraSupport() {
+  const btn = document.getElementById('btnScanQR');
+  const noSupport = document.getElementById('scanNotSupported');
+  const hasCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const hasDetector = typeof BarcodeDetector !== 'undefined';
+  if (!hasCamera || !hasDetector) {
+    btn.disabled = true;
+    btn.style.opacity = '0.5';
+    btn.style.cursor = 'not-allowed';
+    noSupport.style.display = 'block';
+  }
+})();
+
+async function doVerifyCode(code) {
+  currentVerifyRedemption = null;
+  const result = document.getElementById('verifyResult');
+  const errDiv = document.getElementById('verifyError');
+  result.style.display = 'none';
+  errDiv.style.display = 'none';
+  if (!code) return;
+
+  try {
+    const r = await getRedemptionByCode(code);
+    if (!r) {
+      errDiv.textContent = `ไม่พบโค้ด "${code}" ในระบบ`;
+      errDiv.style.display = 'block';
+      return;
+    }
+    currentVerifyRedemption = r;
+    document.getElementById('vrPromoName').textContent = r.itemName || '—';
+    document.getElementById('vrCustomer').textContent = r.phoneNumber || '—';
+    document.getElementById('vrCode').textContent = r.code;
+    document.getElementById('vrDate').textContent = fmtDate(r.redeemedAt);
+
+    const activatedBadge = document.getElementById('vrActivatedBadge');
+    const activateBtn = document.getElementById('btnActivate');
+    if (r.activated) {
+      activatedBadge.style.display = 'block';
+      activateBtn.disabled = true;
+      activateBtn.textContent = '✅ Activate แล้ว';
+      activateBtn.style.opacity = '0.5';
+    } else {
+      activatedBadge.style.display = 'none';
+      activateBtn.disabled = false;
+      activateBtn.textContent = '🔓 Activate โค้ดนี้';
+      activateBtn.style.opacity = '1';
+    }
+    result.style.display = 'block';
+  } catch (e) {
+    errDiv.textContent = 'เกิดข้อผิดพลาด: ' + e.message;
+    errDiv.style.display = 'block';
+  }
+}
+
+document.getElementById('btnVerifyCode').addEventListener('click', () => {
+  const code = document.getElementById('verifyCodeInput').value.trim().toUpperCase();
+  doVerifyCode(code);
+});
+document.getElementById('verifyCodeInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnVerifyCode').click();
+});
+
+document.getElementById('btnActivate').addEventListener('click', async () => {
+  if (!currentVerifyRedemption) return;
+  const btn = document.getElementById('btnActivate');
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    await activateRedemption(currentVerifyRedemption.id);
+    toast('✅ Activate สำเร็จ!', 'success');
+    // Re-verify to update UI
+    await doVerifyCode(currentVerifyRedemption.code);
+  } catch (e) {
+    toast('เกิดข้อผิดพลาด: ' + e.message, 'error');
+    btn.disabled = false; btn.textContent = '🔓 Activate โค้ดนี้';
+  }
+});
+
+// Camera scan
+document.getElementById('btnScanQR').addEventListener('click', async () => {
+  const scanArea = document.getElementById('scanArea');
+  const video = document.getElementById('scanVideo');
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = scanStream;
+    scanArea.style.display = 'block';
+
+    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    scanInterval = setInterval(async () => {
+      try {
+        const barcodes = await detector.detect(video);
+        if (barcodes.length > 0) {
+          const code = barcodes[0].rawValue.trim().toUpperCase();
+          stopScan();
+          document.getElementById('verifyCodeInput').value = code;
+          await doVerifyCode(code);
+        }
+      } catch (_) {}
+    }, 500);
+  } catch (e) {
+    toast('ไม่สามารถเปิดกล้องได้: ' + e.message, 'error');
+  }
+});
+
+function stopScan() {
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  if (scanInterval) { clearInterval(scanInterval); scanInterval = null; }
+  document.getElementById('scanArea').style.display = 'none';
+  document.getElementById('scanVideo').srcObject = null;
+}
+document.getElementById('btnStopScan').addEventListener('click', stopScan);
+
 /* ══ INIT ═══════════════════════════════════════ */
-// Hide loading after short delay
-setTimeout(() => {
+(async () => {
+  await loadCatalog();     // โหลด JSON ทั้งหมดก่อน
   showScreen('screen-landing');
-}, 600);
+})();
 </script>
 </body>
 </html>
