@@ -11,10 +11,10 @@ import {
 
 // ─── Firebase Config ───────────────────────────────────────────────────────
 const firebaseConfig = {
-  apiKey: "AIzaSyD-t4cKRuu0yxyYKc4bEfZBg7kn2tY6sr4",
-  authDomain: "jongtaweesuk-shop.firebaseapp.com",
-  projectId: "jongtaweesuk-shop",
-  appId: "1:575648274501:web:8a0ec68b73b3f439296b2c"
+  apiKey: "REPLACE_API_KEY",
+  authDomain: "REPLACE_AUTH_DOMAIN",
+  projectId: "REPLACE_PROJECT_ID",
+  appId: "REPLACE_APP_ID"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -156,6 +156,20 @@ export async function redeemPromo(phone, promoItem) {
 export async function getRedemptions(phone) {
   const snap = await getDocs(query(collection(db, "redemptions"), where("phoneNumber", "==", phone)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.redeemedAt?.seconds || 0) - (a.redeemedAt?.seconds || 0));
+}
+
+// ─── Activate Redemption (Admin) ───────────────────────────────────────────
+export async function getRedemptionByCode(code) {
+  const snap = await getDocs(query(collection(db, "redemptions"), where("code", "==", code.trim().toUpperCase())));
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  return { id: d.id, ...d.data() };
+}
+export async function activateRedemption(redemptionId) {
+  await updateDoc(doc(db, "redemptions", redemptionId), {
+    activated: true,
+    activatedAt: serverTimestamp()
+  });
 }
 
 // ─── Auth Log ──────────────────────────────────────────────────────────────
