@@ -8,14 +8,11 @@ import {
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
 
 // ─── Firebase Config ───────────────────────────────────────────────────────
-const firebaseConfig = {
-  apiKey: "REPLACE_API_KEY",
-  authDomain: "REPLACE_AUTH_DOMAIN",
-  projectId: "REPLACE_PROJECT_ID",
-  appId: "REPLACE_APP_ID"
-};
+// Values come from Netlify environment variables, injected at build time
+// by scripts/generate-firebase-config.mjs.
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
