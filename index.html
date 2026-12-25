@@ -612,6 +612,7 @@ a { color: inherit; text-decoration: none; }
 #screen-loading .logo-placeholder .en { font-size: 0.85rem; }
 #screen-loading .logo-placeholder .th { font-size: 0.5rem; }
 </style>
+<link rel="stylesheet" href="pos.css" />
 </head>
 <body>
 
@@ -849,14 +850,18 @@ a { color: inherit; text-decoration: none; }
       <button class="btn-logout" id="btnLogout">ออกจากระบบ</button>
     </div>
     <div class="admin-tabs">
-      <button class="admin-tab-btn active" data-atab="customers">ลูกค้า</button>
+      <button class="admin-tab-btn active" data-atab="pos">ขายหน้าร้าน</button>
+      <button class="admin-tab-btn" data-atab="customers">ลูกค้า</button>
       <button class="admin-tab-btn" data-atab="promos">โปรโมชัน</button>
       <button class="admin-tab-btn" data-atab="verify">ตรวจสอบโค้ด</button>
     </div>
   </div>
 
+  <!-- POS TAB (rendered by pos.js) -->
+  <div class="admin-tab-pane active" id="atab-pos"></div>
+
   <!-- CUSTOMERS TAB -->
-  <div class="admin-tab-pane active" id="atab-customers">
+  <div class="admin-tab-pane" id="atab-customers">
     <div class="admin-stats">
       <div class="admin-stat"><div class="val" id="aStatUsers">0</div><div class="lbl">สมาชิก</div></div>
       <div class="admin-stat"><div class="val" id="aStatOrders">0</div><div class="lbl">ออเดอร์</div></div>
@@ -1069,12 +1074,14 @@ import {
   db, auth, adminLogin, adminLogout, onAdminAuthChange,
   getUser, createUser, getAllUsers,
   getLedger, recalcLedger,
-  addBill, getBills, deleteBill, updateBill,
+  addBill, getBills, getAllBills, deleteBill, updateBill,
   getPromoItems, addPromoItem, updatePromoItem, deletePromoItem,
   uploadCodePool, getCodePoolStats,
   redeemPromo, getRedemptions, getRedemptionByCode, activateRedemption,
   writeAuthLog, BAHT_PER_POINT
 } from './firebase.js';
+import { billSummary, escapeHtml } from './pos-data.js';
+import { initPos } from './pos.js';
 
 /* ── State ─────────────────────────────────────── */
 let currentUser = null;
@@ -1108,6 +1115,9 @@ function fmtDate(ts) {
   if (!ts) return '—';
   const d = ts.toDate ? ts.toDate() : new Date(ts.seconds * 1000);
   return d.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
+}
+function billNoteHtml(b) {
+  return [billSummary(b), b.note].filter(Boolean).map(t => `<div class="note">${escapeHtml(t)}</div>`).join('');
 }
 function fmtMoney(n) { return '฿' + Number(n).toLocaleString(); }
 
@@ -1263,7 +1273,7 @@ function renderPointsTab() {
       <div>
         <div class="amount">${fmtMoney(b.totalAmount)}</div>
         <div class="date">${fmtDate(b.createdAt)}</div>
-        ${b.note ? `<div class="note">${b.note}</div>` : ''}
+        ${billNoteHtml(b)}
       </div>
       <div class="pts">+${b.pointsEarned} แต้ม</div>
     </div>
@@ -1337,7 +1347,7 @@ function renderHistoryTab() {
         <div>
           <div class="amount">${fmtMoney(b.totalAmount)}</div>
           <div class="date">${fmtDate(b.createdAt)}</div>
-          ${b.note ? `<div class="note">${b.note}</div>` : ''}
+          ${billNoteHtml(b)}
         </div>
         <div class="pts">+${b.pointsEarned} แต้ม</div>
       </div>
@@ -1362,6 +1372,8 @@ document.querySelectorAll('.admin-tab-btn').forEach(btn => {
     document.querySelectorAll('.admin-tab-pane').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('atab-' + btn.dataset.atab).classList.add('active');
+    if (btn.dataset.atab === 'customers' && adminDataStale) loadAdminData();
+    if (btn.dataset.atab === 'pos') pos.onShow();
   });
 });
 
@@ -1452,16 +1464,20 @@ document.getElementById('btnRegSubmit').addEventListener('click', async () => {
 /* ═══════════════════════════════════════════════
    ADMIN DATA
 ═══════════════════════════════════════════════ */
+let adminDataStale = false;
+const pos = initPos({
+  root: document.getElementById('atab-pos'),
+  toast,
+  onBillsChanged: () => { adminDataStale = true; }
+});
+
 async function loadAdminData() {
+  adminDataStale = false;
   const users = await getAllUsers();
   document.getElementById('aStatUsers').textContent = users.length;
 
   // bills
-  let allBills = [];
-  for (const u of users) {
-    const bills = await getBills(u.phoneNumber);
-    allBills = allBills.concat(bills);
-  }
+  const allBills = await getAllBills();
   const totalSales = allBills.reduce((s, b) => s + (b.totalAmount || 0), 0);
   document.getElementById('aStatOrders').textContent = allBills.length;
   document.getElementById('aStatSales').textContent = fmtMoney(totalSales);
@@ -1526,17 +1542,24 @@ async function openCustDetail(phone) {
         <div style="flex:1">
           <div class="amount">${fmtMoney(b.totalAmount)}</div>
           <div class="date">${fmtDate(b.createdAt)}</div>
-          ${b.note ? `<div class="note">${b.note}</div>` : ''}
+          ${billNoteHtml(b)}
           <div class="pts">+${b.pointsEarned} แต้ม</div>
         </div>
         <div style="display:flex;gap:6px">
-          <button class="btn-sm" data-edit="${b.id}" data-amt="${b.totalAmount}" data-note="${b.note || ''}">แก้</button>
+          <button class="btn-sm" data-edit="${b.id}" data-amt="${b.totalAmount}" data-note="${escapeHtml(b.note)}">แก้</button>
           <button class="btn-sm danger" data-del="${b.id}">ลบ</button>
         </div>
       </div>
     `).join('');
     container.querySelectorAll('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => {
+        const bill = bills.find(b => b.id === btn.dataset.edit);
+        if (bill.items) { // itemised POS bill: edit its items, not just the amount
+          hideModal('custDetailModal');
+          document.querySelector('[data-atab="pos"]').click();
+          pos.editBill(bill);
+          return;
+        }
         const newAmt = prompt('แก้ไขยอดเงิน:', btn.dataset.amt);
         if (!newAmt) return;
         const newNote = prompt('หมายเหตุ:', btn.dataset.note);
@@ -1547,8 +1570,8 @@ async function openCustDetail(phone) {
     });
     container.querySelectorAll('[data-del]').forEach(btn => {
       btn.addEventListener('click', () => {
-        if (!confirm('ลบออเดอร์นี้?')) return;
-        deleteBill(btn.dataset.del, phone).then(() => { toast('ลบแล้ว'); openCustDetail(phone); });
+        if (!confirm('ยกเลิกออเดอร์นี้?')) return;
+        deleteBill(btn.dataset.del, phone).then(() => { toast('ยกเลิกแล้ว'); adminDataStale = true; openCustDetail(phone); });
       });
     });
   }

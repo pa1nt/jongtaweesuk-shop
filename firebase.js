@@ -9,6 +9,7 @@ import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { isBillActive } from "./pos-data.js";
 
 // ─── Firebase Config ───────────────────────────────────────────────────────
 // Values come from Netlify environment variables, injected at build time
@@ -41,7 +42,8 @@ export async function getUser(phone) {
 export async function createUser(userData) {
   const phone = userData.phoneNumber;
   await setDoc(doc(db, "users", phone), { ...userData, createdAt: serverTimestamp() });
-  await setDoc(doc(db, "pointsLedger", phone), { totalPoints: 0, pointsSpent: 0, updatedAt: serverTimestamp() });
+  // counts bills recorded with this phone before the customer registered
+  await recalcLedger(phone);
 }
 export async function getAllUsers() {
   const snap = await getDocs(collection(db, "users"));
@@ -57,7 +59,7 @@ export async function getLedger(phone) {
 export async function recalcLedger(phone) {
   // recalc from bills
   const snap = await getDocs(query(collection(db, "purchaseBills"), where("phoneNumber", "==", phone)));
-  const bills = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const bills = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isBillActive);
   const spendPoints = bills.reduce((sum, b) => sum + (b.pointsEarned || 0), 0);
 
   // calc redeemed points
@@ -77,23 +79,65 @@ export async function addBill(phone, totalAmount, note = "") {
     totalAmount,
     pointsEarned,
     note,
-    createdAt: serverTimestamp()
+    isActive: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
   });
   await recalcLedger(phone);
   return { id: ref.id, pointsEarned };
 }
 export async function getBills(phone) {
   const snap = await getDocs(query(collection(db, "purchaseBills"), where("phoneNumber", "==", phone)));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isBillActive).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 }
 export async function deleteBill(billId, phone) {
-  await deleteDoc(doc(db, "purchaseBills", billId));
-  await recalcLedger(phone);
+  // cancel instead of erase, so the record can be reviewed and restored
+  return setBillActive(billId, phone, false);
 }
 export async function updateBill(billId, phone, totalAmount, note) {
   const pointsEarned = Math.floor(totalAmount / BAHT_PER_POINT);
-  await updateDoc(doc(db, "purchaseBills", billId), { totalAmount, pointsEarned, note });
+  await updateDoc(doc(db, "purchaseBills", billId), { totalAmount, pointsEarned, note, updatedAt: serverTimestamp() });
   await recalcLedger(phone);
+}
+
+// ─── POS Bills ─────────────────────────────────────────────────────────────
+// Recalculates points for registered phones only. Returns the new ledgers.
+async function syncLedgers(phones) {
+  const ledgers = [];
+  for (const phone of new Set(phones)) {
+    if (phone && await getUser(phone)) ledgers.push(await recalcLedger(phone));
+  }
+  return ledgers;
+}
+export function newBillId() {
+  return doc(collection(db, "purchaseBills")).id;
+}
+// The caller keeps the same id when retrying, so a retry never creates a second bill.
+// phones: every number this bill has been saved under, so none keeps stale points.
+export async function savePosBill(id, bill, phones) {
+  await setDoc(doc(db, "purchaseBills", id), {
+    ...bill, source: "pos", isActive: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  });
+  return syncLedgers(phones);
+}
+export async function updatePosBill(id, bill, phones) {
+  await updateDoc(doc(db, "purchaseBills", id), { ...bill, source: "pos", updatedAt: serverTimestamp() });
+  return syncLedgers(phones);
+}
+export async function setBillActive(id, phone, isActive) {
+  await updateDoc(doc(db, "purchaseBills", id), { isActive, updatedAt: serverTimestamp() });
+  return syncLedgers([phone]);
+}
+// Includes cancelled bills.
+export async function getBillsByDateRange(start, end) {
+  const snap = await getDocs(query(collection(db, "purchaseBills"),
+    where("createdAt", ">=", start), where("createdAt", "<", end), orderBy("createdAt", "desc")));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+// Active bills only, walk-ins included.
+export async function getAllBills() {
+  const snap = await getDocs(collection(db, "purchaseBills"));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isBillActive);
 }
 
 // ─── Promo Items ───────────────────────────────────────────────────────────
