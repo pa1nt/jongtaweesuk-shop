@@ -1,13 +1,15 @@
 // pos.js — in-store sales tab (admin). Prices and calculations live in pos-data.js.
 import {
-  getUser, getLedger, newBillId, savePosBill, updatePosBill, setBillActive, getBillsByDateRange, BAHT_PER_POINT
+  getMember, findMemberByPhone, newBillId, savePosBill, updatePosBill, setBillActive, getBillsByDateRange, BAHT_PER_POINT
 } from './firebase.js';
 import {
   CATEGORIES, TITANIUM_FEE, escapeHtml as esc, parsePrice, makePriceItem, makeServiceItem,
   linePrice, lineTotal, addItem, toggleTitanium, calcTotals, isBillActive, itemLabel
 } from './pos-data.js';
+import { fullName, formatPhone, matchPhone, avatarHtml } from './members.js';
 
 const CONFIRM_TIMEOUT_MS = 10000;
+const MAX_MATCHES = 8;
 const PHONE_RE = /^0\d{9}$/;
 const money = n => '฿' + Number(n || 0).toLocaleString();
 const pad2 = n => String(n).padStart(2, '0');
@@ -29,8 +31,10 @@ const TEMPLATE = `
     <div class="pos-bill-body">
       <div class="pos-editing hidden"><span></span><button data-act="cancel-edit">เลิกแก้ไข</button></div>
       <div class="pos-notice hidden" role="alert"></div>
-      <label class="pos-label" for="posPhone">เบอร์ลูกค้า (เว้นว่าง = ลูกค้าทั่วไป)</label>
-      <input class="pos-input" id="posPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="0812345678" autocomplete="off" />
+      <div class="pos-phone">
+        <label class="pos-label" for="posPhone">เบอร์ลูกค้า (เว้นว่าง = ลูกค้าทั่วไป)</label>
+        <input class="pos-input" id="posPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="ใส่เบอร์ หรือ 4 ตัวท้าย" autocomplete="off" />
+      </div>
       <div class="pos-customer"></div>
       <div class="pos-lines"></div>
       <label class="pos-label" for="posDiscount">ส่วนลดทั้งบิล</label>
@@ -73,18 +77,18 @@ const TEMPLATE = `
   </div>
 </div>`;
 
-export function initPos({ root, toast, onBillsChanged }) {
+export function initPos({ root, toast, onBillsChanged, getMembers, getPoints }) {
   root.innerHTML = TEMPLATE;
   const $ = sel => root.querySelector(sel);
 
   const emptyDraft = () => ({
-    id: newBillId(), editing: false, items: [], discount: { type: 'baht', value: 0 }, phones: new Set()
+    id: newBillId(), editing: false, items: [], discount: { type: 'baht', value: 0 }, memberIds: new Set()
   });
   let draft = emptyDraft();
   let category = CATEGORIES[0].id;
   let manualPrice = '';
   let saving = false;
-  let customer = { phone: '', status: 'none' }; // none | partial | loading | member | nonmember | error
+  let customer = { status: 'none' }; // none | partial | loading | member (+ member) | nonmember | error
   let bills = [];
   let openBillId = null;
   let day = new Date();
@@ -205,30 +209,51 @@ export function initPos({ root, toast, onBillsChanged }) {
 
   function renderCustomer() {
     const c = customer;
-    $('.pos-customer').innerHTML = {
-      none: 'ลูกค้าทั่วไป (Walk-in)',
-      partial: 'กรอกเบอร์ให้ครบ 10 หลัก',
-      loading: 'กำลังค้นหาสมาชิก…',
-      member: `<b>${esc(c.name)}</b> · ${c.points} แต้ม`,
-      nonmember: 'ยังไม่เป็นสมาชิก — บันทึกบิลด้วยเบอร์นี้ได้',
-      error: 'ค้นหาสมาชิกไม่ได้ — ระบบจะลองอีกครั้งตอนบันทึก'
-    }[c.status];
-    $('.pos-customer').dataset.status = c.status;
+    const box = $('.pos-customer');
+    const phone = $('#posPhone').value;
+    box.dataset.status = c.status;
+    $('.pos-phone').classList.toggle('hidden', c.status === 'member');
+    if (c.status === 'member') {
+      box.innerHTML = `<div class="pos-member">${memberHtml(c.member)}<button data-act="clear-customer" aria-label="เปลี่ยนลูกค้า">✕</button></div>`;
+    } else if (c.status === 'partial' && phone.length >= 3) {
+      const found = matchPhone(getMembers(), phone);
+      box.innerHTML = found.slice(0, MAX_MATCHES).map(m => `<button class="pos-match" data-member="${esc(m.id)}">${memberHtml(m)}</button>`).join('')
+        + (found.length > MAX_MATCHES ? `<div>พบอีก ${found.length - MAX_MATCHES} คน พิมพ์เบอร์เพิ่ม</div>`
+          : found.length ? '' : 'ไม่พบสมาชิก — กรอกครบ 10 หลักเพื่อบันทึกเบอร์');
+    } else {
+      box.textContent = {
+        none: 'ลูกค้าทั่วไป (Walk-in)',
+        partial: 'พิมพ์อย่างน้อย 3 ตัวเพื่อค้นหา',
+        loading: 'กำลังค้นหาสมาชิก…',
+        nonmember: 'ยังไม่เป็นสมาชิก — บันทึกเบอร์ได้ แต่ไม่ได้แต้ม',
+        error: 'ค้นหาสมาชิกไม่ได้ — ระบบจะลองอีกครั้งตอนบันทึก'
+      }[c.status];
+    }
     renderBill();
   }
+  function memberHtml(m) {
+    return `${avatarHtml(m)}<span class="pos-m-text"><b>${esc(fullName(m))}</b><span>${esc(formatPhone(m.phoneNumber))}${m.lineName ? ` · LINE: ${esc(m.lineName)}` : ''}</span></span><span class="pos-m-points">${getPoints(m.id)} แต้ม</span>`;
+  }
+  function selectMember(member) {
+    customer = { status: 'member', member };
+    $('#posPhone').value = member.phoneNumber;
+    renderCustomer();
+  }
+  /** The live list first, then Firestore, in case the list has not caught up. */
+  const findByPhone = async phone => getMembers().find(m => m.phoneNumber === phone) || findMemberByPhone(phone);
+
   async function lookup() {
     const phone = $('#posPhone').value;
-    const mine = customer = { phone, status: !phone ? 'none' : PHONE_RE.test(phone) ? 'loading' : 'partial' };
+    const known = getMembers().find(m => m.phoneNumber === phone);
+    if (known) { selectMember(known); return; }
+    const mine = customer = { status: !phone ? 'none' : PHONE_RE.test(phone) ? 'loading' : 'partial' };
     renderCustomer();
     if (mine.status !== 'loading') return;
     try {
-      const user = await getUser(phone);
-      if (user) {
-        const ledger = await getLedger(phone);
-        mine.name = `${user.firstName || ''} ${user.lastName || ''}`.trim();
-        mine.points = ledger.totalPoints || 0;
-      }
-      mine.status = user ? 'member' : 'nonmember';
+      const member = await findByPhone(phone);
+      if (mine !== customer) return;
+      if (member) { selectMember(member); return; }
+      mine.status = 'nonmember';
     } catch (e) {
       console.error(e);
       mine.status = 'error';
@@ -236,19 +261,20 @@ export function initPos({ root, toast, onBillsChanged }) {
     if (mine === customer) renderCustomer();
   }
 
-  function loadDraft(next, { phone = '', note = '' } = {}) {
+  function loadDraft(next, { phone = '', note = '', customer: who } = {}) {
     draft = next;
     manualPrice = '';
     $('#posPhone').value = phone;
     $('#posDiscount').value = draft.discount.value || '';
     $('#posNote').value = note;
     notice();
-    lookup();
+    customer = who || { status: 'none' };
+    renderCustomer();
     renderOptions();
   }
 
   /* ── Save ── */
-  const snapshot = () => JSON.stringify([draft.id, draft.items, draft.discount, $('#posPhone').value, $('#posNote').value]);
+  const snapshot = () => JSON.stringify([draft.id, draft.items, draft.discount, $('#posPhone').value, customer.member?.id, $('#posNote').value]);
   const warnNegative = ledgers => {
     const low = ledgers.find(l => l.totalPoints < 0);
     if (low) ask(`แต้มของสมาชิกติดลบ (${low.totalPoints}) เพราะแลกแต้มไปแล้ว`, true);
@@ -257,8 +283,8 @@ export function initPos({ root, toast, onBillsChanged }) {
   async function save() {
     if (saving || !draft.items.length) return;
     const phone = $('#posPhone').value;
-    if (phone && !PHONE_RE.test(phone)) {
-      notice('เบอร์ไม่ถูกต้อง: กรอกให้ครบ 10 หลัก หรือลบออกเพื่อบันทึกเป็นลูกค้าทั่วไป');
+    if (customer.status === 'partial') {
+      notice('ยังไม่ได้เลือกลูกค้า: แตะชื่อสมาชิก กรอกเบอร์ให้ครบ 10 หลัก หรือลบเบอร์ออก');
       $('#posPhone').focus();
       return;
     }
@@ -286,15 +312,18 @@ export function initPos({ root, toast, onBillsChanged }) {
     const { subtotal, discountAmount, totalAmount, pointsEarned } = calcTotals(d.items, d.discount, BAHT_PER_POINT);
     const discount = { ...d.discount, amount: discountAmount };
     const note = $('#posNote').value.trim();
-    const user = phone ? await getUser(phone) : null;
+    const who = customer;
+    const member = who.status === 'member' ? who.member
+      : who.status === 'loading' || who.status === 'error' ? await findByPhone(phone) : null;
     const bill = {
-      phoneNumber: phone || null,
-      customerType: user ? 'member' : phone ? 'nonmember' : 'walkin',
-      customerName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '',
+      memberId: member?.id || null,
+      phoneNumber: member?.phoneNumber || phone || null,
+      customerType: member ? 'member' : phone ? 'nonmember' : 'walkin',
+      customerName: member ? fullName(member) : '',
       items, subtotal, discount, totalAmount, pointsEarned, note
     };
-    if (phone) d.phones.add(phone);
-    return (d.editing ? updatePosBill : savePosBill)(d.id, bill, [...d.phones]);
+    if (member) d.memberIds.add(member.id);
+    return (d.editing ? updatePosBill : savePosBill)(d.id, bill, [...d.memberIds]);
   }
 
   function finish(d, sent, ledgers) {
@@ -365,11 +394,10 @@ export function initPos({ root, toast, onBillsChanged }) {
     if (!await ask(text)) return;
     btn.disabled = true;
     try {
-      const ledgers = await setBillActive(bill.id, bill.phoneNumber, isActive);
+      const ledgers = await setBillActive(bill.id, bill.memberId, isActive);
       if (!isActive && draft.editing && draft.id === bill.id) loadDraft(emptyDraft());
       toast(isActive ? 'กู้คืนบิลแล้ว' : 'ยกเลิกบิลแล้ว', 'success');
       warnNegative(ledgers);
-      lookup();
     } catch (e) {
       console.error(e);
       toast('ทำรายการไม่สำเร็จ กรุณาลองอีกครั้ง', 'error');
@@ -387,11 +415,17 @@ export function initPos({ root, toast, onBillsChanged }) {
       key: 'legacy', category: 'other', name: 'ยอดขาย (บันทึกแบบเดิม)', unitPrice: bill.totalAmount || 0,
       qty: 1, includesJewelry: false, titanium: false, titaniumFee: 0
     }];
+    let who = { status: bill.phoneNumber ? 'nonmember' : 'none' }; // not looked up: bills from before joining earn no points
+    if (bill.memberId) {
+      const member = getMembers().find(m => m.id === bill.memberId) || await getMember(bill.memberId).catch(console.error);
+      if (!member) { toast('โหลดข้อมูลสมาชิกไม่สำเร็จ กรุณาลองอีกครั้ง', 'error'); return; }
+      who = { status: 'member', member };
+    }
     loadDraft({
       id: bill.id, editing: true, items, label: `${fmtTime(bill.createdAt)} · ${money(bill.totalAmount)}`,
       discount: { type: bill.discount?.type || 'baht', value: bill.discount?.value || 0 },
-      phones: new Set(bill.phoneNumber ? [bill.phoneNumber] : [])
-    }, { phone: bill.phoneNumber || '', note: bill.note || '' });
+      memberIds: new Set(bill.memberId ? [bill.memberId] : [])
+    }, { customer: who, phone: who.member?.phoneNumber || bill.phoneNumber || '', note: bill.note || '' });
   }
 
   /* ── Views and events ── */
@@ -424,6 +458,8 @@ export function initPos({ root, toast, onBillsChanged }) {
       else draft.items.splice(i, 1);
       changed();
     }
+    else if (d.member) selectMember(getMembers().find(m => m.id === d.member));
+    else if (d.act === 'clear-customer') { $('#posPhone').value = ''; lookup(); $('#posPhone').focus(); }
     else if (d.act === 'save') save();
     else if (d.act === 'clear') { if (await ask(draft.editing ? 'เลิกแก้ไขบิลนี้? บิลเดิมจะไม่เปลี่ยน' : 'ล้างรายการทั้งหมด?')) loadDraft(emptyDraft()); }
     else if (d.act === 'cancel-edit') { if (await ask('เลิกแก้ไขบิลนี้? บิลเดิมจะไม่เปลี่ยน')) loadDraft(emptyDraft()); }
@@ -455,6 +491,13 @@ export function initPos({ root, toast, onBillsChanged }) {
   renderCustomer();
   return {
     editBill,
+    onMembersChanged() {
+      if (customer.status === 'member') {
+        const fresh = getMembers().find(m => m.id === customer.member.id);
+        if (fresh) customer.member = fresh;
+      }
+      if (customer.status === 'member' || customer.status === 'partial') renderCustomer();
+    },
     onShow() { if (!$('[data-pane="bills"]').classList.contains('hidden')) loadBills(); }
   };
 }

@@ -611,6 +611,22 @@ a { color: inherit; text-decoration: none; }
 #screen-loading .logo-placeholder { width: 80px; height: 80px; }
 #screen-loading .logo-placeholder .en { font-size: 0.85rem; }
 #screen-loading .logo-placeholder .th { font-size: 0.5rem; }
+
+/* ─── LINE login and members ────────────────────── */
+.btn-line {
+  display: block; width: 100%; min-height: 52px; padding: 14px 24px; border-radius: 99px;
+  background: #06C755; color: white; font-size: 1.05rem; font-weight: 600;
+}
+.btn-line:disabled { opacity: 0.6; }
+.btn-cust-logout { font-size: 0.75rem; color: var(--text-soft); text-decoration: underline; padding: 6px 0; }
+.avatar {
+  position: relative; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--blue-lt); color: var(--blue); font-weight: 600;
+}
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.member-cell { display: flex; align-items: center; gap: 10px; }
+.member-cell small { display: block; color: var(--text-soft); }
 </style>
 <link rel="stylesheet" href="pos.css" />
 </head>
@@ -636,8 +652,8 @@ a { color: inherit; text-decoration: none; }
       <div class="sub">Jongtaweesuk Shop</div>
     </div>
     <p class="landing-desc">สะสมแต้ม แลกสิทธิพิเศษ<br>ทุก 300 บาท รับ 1 แต้ม</p>
-    <button class="btn-primary" id="btnCheckIn">ตรวจสอบ / เช็คอิน</button>
-    <button class="btn-secondary" id="btnRegister">สมัครสมาชิกใหม่</button>
+    <button class="btn-line" id="btnLineLogin">เข้าสู่ระบบด้วย LINE</button>
+    <div class="form-err hidden" id="lineErr" role="alert"></div>
   </div>
 </div>
 
@@ -660,26 +676,11 @@ a { color: inherit; text-decoration: none; }
   </div>
 </div>
 
-<!-- ══════ CHECK-IN MODAL ══════ -->
-<div class="modal-overlay hidden" id="checkInModal">
-  <div class="modal-box">
-    <button class="modal-close" id="closeCheckIn">✕</button>
-    <h3>เช็คอิน</h3>
-    <p>กรอกเบอร์โทรศัพท์ของคุณ</p>
-    <div class="form-group">
-      <label>เบอร์โทรศัพท์</label>
-      <input type="tel" id="checkInPhone" placeholder="0812345678" maxlength="10" />
-    </div>
-    <div class="form-err hidden" id="checkInErr"></div>
-    <button class="btn-primary" id="btnCheckInSubmit" style="margin-top:8px">ตรวจสอบ</button>
-  </div>
-</div>
-
 <!-- ══════ REGISTER ══════ -->
 <div id="screen-register" class="screen">
   <div class="reg-header">
     <h2>Saowaluk Silver</h2>
-    <p>สมัครสมาชิก — เริ่มสะสมแต้มได้เลย</p>
+    <p id="regHello">สมัครสมาชิก — เริ่มสะสมแต้มได้เลย</p>
   </div>
   <div class="reg-form-wrap">
     <div class="form-row">
@@ -692,32 +693,13 @@ a { color: inherit; text-decoration: none; }
         <input type="text" id="regLastName" placeholder="ใจดี" />
       </div>
     </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label>เพศ</label>
-        <select id="regGender">
-          <option value="">เลือก</option>
-          <option>หญิง</option>
-          <option>ชาย</option>
-          <option>ไม่ระบุ</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>วันเกิด</label>
-        <input type="date" id="regBirthDate" />
-      </div>
+    <div class="form-group">
+      <label>เบอร์โทรศัพท์ * (ใช้แจ้งพนักงานเพื่อสะสมแต้ม)</label>
+      <input type="tel" id="regPhone" placeholder="0812345678" maxlength="10" inputmode="numeric" />
     </div>
     <div class="form-group">
-      <label>เบอร์โทรศัพท์ *</label>
-      <input type="tel" id="regPhone" placeholder="0812345678" maxlength="10" />
-    </div>
-    <div class="form-group">
-      <label>อีเมล</label>
-      <input type="email" id="regEmail" placeholder="email@example.com" />
-    </div>
-    <div class="form-group">
-      <label>ที่อยู่</label>
-      <input type="text" id="regAddress" placeholder="บ้านเลขที่ ซอย ถนน จังหวัด" />
+      <label>วันเกิด (ไม่บังคับ)</label>
+      <input type="date" id="regBirthDate" />
     </div>
     <div class="form-err hidden" id="regErr"></div>
     <div class="form-actions">
@@ -741,6 +723,7 @@ a { color: inherit; text-decoration: none; }
       <div class="user-info">
         <div class="name" id="custName">—</div>
         <div class="phone" id="custPhone">—</div>
+        <button class="btn-cust-logout" id="btnCustLogout">ออกจากระบบ</button>
       </div>
     </div>
     <div class="app-tabs">
@@ -868,7 +851,7 @@ a { color: inherit; text-decoration: none; }
       <div class="admin-stat"><div class="val" id="aStatSales">฿0</div><div class="lbl">ยอดรวม</div></div>
     </div>
     <div class="admin-search">
-      <input type="text" id="adminSearch" placeholder="ค้นหาชื่อ / เบอร์…" />
+      <input type="text" id="adminSearch" placeholder="ค้นหาเบอร์ / ชื่อ / ชื่อ LINE…" />
       <button class="btn-add" id="btnAddOrder">+ เพิ่มออเดอร์</button>
     </div>
     <div class="customer-table-wrap">
@@ -982,6 +965,7 @@ a { color: inherit; text-decoration: none; }
     <button class="modal-close" id="closeCustDetail">✕</button>
     <h3 id="detailName">—</h3>
     <p id="detailPhone" style="font-size:0.82rem;color:var(--muted)">—</p>
+    <button class="btn-sm" id="btnChangePhone" style="min-height:44px;padding:6px 18px;font-size:0.9rem">แก้เบอร์โทร</button>
     <div class="stat-grid" style="margin:16px 0 12px">
       <div class="stat-card"><div class="label">แต้มคงเหลือ</div><div class="value" id="detailPts">0</div></div>
       <div class="stat-card"><div class="label">ยอดซื้อทั้งหมด</div><div class="value" id="detailTotal">฿0</div></div>
@@ -1071,15 +1055,17 @@ a { color: inherit; text-decoration: none; }
 ══════════════════════════════════════════════════ -->
 <script type="module">
 import {
-  db, auth, adminLogin, adminLogout, onAdminAuthChange,
-  getUser, createUser, getAllUsers,
-  getLedger, recalcLedger,
+  adminLogin, logout, onAuthChange, currentAuthUser, isAdmin, isLineUser, lineSignIn,
+  registerMember, getMember, findMemberByPhone, watchMembers, watchLedgers, changeMemberPhone,
+  getLedger,
   addBill, getBills, getAllBills, deleteBill, updateBill,
   getPromoItems, addPromoItem, updatePromoItem, deletePromoItem,
   uploadCodePool, getCodePoolStats,
   redeemPromo, getRedemptions, getRedemptionByCode, activateRedemption,
-  writeAuthLog, BAHT_PER_POINT
+  BAHT_PER_POINT
 } from './firebase.js';
+import { shouldResumeLine, getLineIdToken, lineLogout } from './line.js';
+import { fullName, formatPhone, matchMembers, avatarHtml } from './members.js';
 import { billSummary, escapeHtml } from './pos-data.js';
 import { initPos } from './pos.js';
 
@@ -1091,7 +1077,7 @@ let currentRedemptions = [];
 let promoItems = [];
 let editingPromoId = null;
 let codePoolPromoId = null;
-let detailPhone = null;
+let detailMember = null;
 
 /* ── Screen router ─────────────────────────────── */
 function showScreen(id) {
@@ -1150,6 +1136,8 @@ async function loadCatalog() {
       };
     });
 }
+
+const catalogReady = loadCatalog(); // the first screen waits for this
 
 const CAT_ICONS = {
   earring: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="6" r="3"/><path d="M12 9v7c0 2.5-3 4-3 4"/></svg>`,
@@ -1234,25 +1222,21 @@ document.getElementById('catalogSearch').addEventListener('input', e => {
 /* ═══════════════════════════════════════════════
    CUSTOMER LOAD
 ═══════════════════════════════════════════════ */
-async function loadCustomerApp(phone) {
-  showScreen('screen-customer');
-  currentUser = await getUser(phone);
-  if (!currentUser) { showScreen('screen-landing'); toast('ไม่พบข้อมูลสมาชิก', 'error'); return; }
-
-  document.getElementById('custName').textContent = `${currentUser.firstName} ${currentUser.lastName}`;
-  document.getElementById('custPhone').textContent = phone;
-
-  currentLedger = await getLedger(phone);
-  currentBills = await getBills(phone);
-  currentRedemptions = await getRedemptions(phone);
-  promoItems = await getPromoItems();
-
+async function loadCustomerData() {
+  const id = currentUser.id;
+  [currentLedger, currentBills, currentRedemptions, promoItems] =
+    await Promise.all([getLedger(id), getBills(id), getRedemptions(id), getPromoItems()]);
   renderPointsTab();
   renderRedeemTab();
   renderHistoryTab();
+}
+async function loadCustomerApp(member) {
+  currentUser = member;
+  document.getElementById('custName').textContent = fullName(member);
+  document.getElementById('custPhone').textContent = formatPhone(member.phoneNumber);
+  showScreen('screen-customer');
   renderCatalog();
-
-  await writeAuthLog(phone, 'login');
+  await loadCustomerData();
 }
 
 function renderPointsTab() {
@@ -1290,10 +1274,10 @@ function renderRedeemTab() {
   }
   list.innerHTML = promoItems.map(p => `
     <div class="promo-card">
-      <div class="promo-icon">${p.icon || '🎁'}</div>
+      <div class="promo-icon">${escapeHtml(p.icon || '🎁')}</div>
       <div class="promo-info">
-        <div class="promo-name">${p.name}</div>
-        ${p.description ? `<div class="promo-desc">${p.description}</div>` : ''}
+        <div class="promo-name">${escapeHtml(p.name)}</div>
+        ${p.description ? `<div class="promo-desc">${escapeHtml(p.description)}</div>` : ''}
         <div class="promo-cost">🪙 ${p.pointsCost} แต้ม</div>
       </div>
       <button class="btn-redeem" data-id="${p.id}" ${pts < p.pointsCost ? 'disabled' : ''}>แลก</button>
@@ -1305,14 +1289,17 @@ function renderRedeemTab() {
       if (!item) return;
       btn.disabled = true; btn.textContent = '…';
       try {
-        const code = await redeemPromo(currentUser.phoneNumber, item);
-        currentLedger = await getLedger(currentUser.phoneNumber);
-        currentRedemptions = await getRedemptions(currentUser.phoneNumber);
-        renderPointsTab(); renderRedeemTab(); renderHistoryTab();
+        const code = await redeemPromo(item.id);
         // Show post-redeem success popup
         document.getElementById('redeemSuccessCode').textContent = code;
         document.getElementById('redeemSuccessModal').classList.remove('hidden');
-      } catch (e) { toast(e.message, 'error'); btn.disabled = false; btn.textContent = 'แลก'; }
+        await loadCustomerData();
+      } catch (e) {
+        toast(e.message, 'error');
+        // The points may have been used even though the answer was lost: show the real state.
+        btn.disabled = false; btn.textContent = 'แลก';
+        loadCustomerData().catch(console.error);
+      }
     });
   });
 }
@@ -1326,14 +1313,14 @@ function renderHistoryTab() {
       <div class="redeem-item">
         <div class="icon">🎁</div>
         <div class="info">
-          <div class="name">${r.itemName}</div>
-          <div class="code" style="font-family:monospace;font-size:0.82rem">${r.code}</div>
+          <div class="name">${escapeHtml(r.itemName)}</div>
+          <div class="code" style="font-family:monospace;font-size:0.82rem">${escapeHtml(r.code)}</div>
           <div class="date">${fmtDate(r.redeemedAt)}</div>
           ${r.activated ? `<div style="display:inline-block;margin-top:4px;padding:2px 10px;background:#d4edda;color:#155724;border-radius:20px;font-size:0.72rem;font-weight:600">✅ ใช้แล้ว</div>` : `<div style="display:inline-block;margin-top:4px;padding:2px 10px;background:#fff3cd;color:#856404;border-radius:20px;font-size:0.72rem;font-weight:600">⏳ รอ Activate</div>`}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
           <div class="pts">-${r.pointsCost} แต้ม</div>
-          <button class="btn-ghost" data-code="${r.code}" data-id="${r.id}" onclick="showQRModal(this.dataset.code)" style="font-size:0.75rem;padding:4px 10px">📱 QR</button>
+          <button class="btn-ghost" data-code="${escapeHtml(r.code)}" onclick="showQRModal(this.dataset.code)" style="font-size:0.75rem;padding:4px 10px">📱 QR</button>
         </div>
       </div>
     `).join('');
@@ -1380,21 +1367,29 @@ document.querySelectorAll('.admin-tab-btn').forEach(btn => {
 /* ═══════════════════════════════════════════════
    LANDING
 ═══════════════════════════════════════════════ */
-document.getElementById('btnRegister').addEventListener('click', () => showScreen('screen-register'));
-document.getElementById('btnCheckIn').addEventListener('click', () => showModal('checkInModal'));
-document.getElementById('closeCheckIn').addEventListener('click', () => hideModal('checkInModal'));
-
-document.getElementById('btnCheckInSubmit').addEventListener('click', async () => {
-  const phone = document.getElementById('checkInPhone').value.trim();
-  const err = document.getElementById('checkInErr');
-  if (!/^0\d{9}$/.test(phone)) { err.textContent = 'กรอกเบอร์ให้ถูกต้อง 10 หลัก'; err.classList.remove('hidden'); return; }
+const btnLine = document.getElementById('btnLineLogin');
+async function startLineLogin() {
+  const err = document.getElementById('lineErr');
   err.classList.add('hidden');
-  const user = await getUser(phone);
-  if (!user) { err.textContent = 'ไม่พบข้อมูลสมาชิก กรุณาสมัครก่อน'; err.classList.remove('hidden'); return; }
-  hideModal('checkInModal');
-  await loadCustomerApp(phone);
-});
-document.getElementById('checkInPhone').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btnCheckInSubmit').click(); });
+  btnLine.disabled = true; btnLine.textContent = 'กำลังเข้าสู่ระบบ…';
+  try {
+    const idToken = await getLineIdToken();
+    if (!idToken) return; // the browser is on its way to LINE
+    await lineSignIn(idToken); // onAuthChange opens the next screen
+  } catch (e) {
+    console.error(e);
+    err.textContent = 'เข้าสู่ระบบ LINE ไม่สำเร็จ กรุณาปิดหน้านี้แล้วลองใหม่';
+    err.classList.remove('hidden');
+  }
+  btnLine.disabled = false; btnLine.textContent = 'เข้าสู่ระบบด้วย LINE';
+}
+btnLine.addEventListener('click', startLineLogin);
+
+async function customerLogout() {
+  await lineLogout().catch(console.error); // otherwise the next person on this device gets the same account
+  await logout();
+}
+document.getElementById('btnCustLogout').addEventListener('click', customerLogout);
 
 /* ═══════════════════════════════════════════════
    EASTER EGG — hold logo 3s
@@ -1424,41 +1419,68 @@ document.getElementById('btnAdminLogin').addEventListener('click', async () => {
     err.classList.remove('hidden');
   }
 });
-document.getElementById('btnLogout').addEventListener('click', async () => { await adminLogout(); showScreen('screen-landing'); });
+document.getElementById('btnLogout').addEventListener('click', () => { stopAdminWatch(); logout(); });
 
-onAdminAuthChange(async user => {
-  if (user) {
+/* Every sign-in and sign-out, and the restored session on page load, comes through here. */
+let resumeTried = false;
+async function openScreenFor(user) {
+  stopAdminWatch();
+  currentUser = null;
+  if (!user) {
+    showScreen('screen-landing');
+    if (!resumeTried && shouldResumeLine()) startLineLogin();
+    resumeTried = true;
+    return;
+  }
+  resumeTried = true;
+  if (isLineUser(user)) {
+    const member = await getMember(user.uid);
+    if (member) await loadCustomerApp(member);
+    else showScreen('screen-register');
+  } else if (await isAdmin(user.uid)) {
     hideModal('adminLoginModal');
     showScreen('screen-admin');
+    startAdminWatch();
     await loadAdminData();
+  } else {
+    await logout();
+    toast('บัญชีนี้ไม่มีสิทธิ์ผู้ดูแล', 'error');
+  }
+}
+onAuthChange(async user => {
+  await catalogReady;
+  try {
+    await openScreenFor(user);
+  } catch (e) {
+    console.error(e);
+    if (document.getElementById('screen-loading').classList.contains('active')) showScreen('screen-landing');
+    toast('โหลดข้อมูลไม่สำเร็จ กรุณารีเฟรชหน้านี้', 'error');
   }
 });
 
 /* ═══════════════════════════════════════════════
    REGISTER
 ═══════════════════════════════════════════════ */
-document.getElementById('btnBackFromReg').addEventListener('click', () => showScreen('screen-landing'));
-document.getElementById('btnRegSubmit').addEventListener('click', async () => {
-  const fn = document.getElementById('regFirstName').value.trim();
-  const ln = document.getElementById('regLastName').value.trim();
-  const ph = document.getElementById('regPhone').value.trim();
+document.getElementById('btnBackFromReg').addEventListener('click', customerLogout);
+document.getElementById('btnRegSubmit').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  const val = id => document.getElementById(id).value.trim();
   const err = document.getElementById('regErr');
-  if (!fn || !ln) { err.textContent = 'กรุณากรอกชื่อ-นามสกุล'; err.classList.remove('hidden'); return; }
-  if (!/^0\d{9}$/.test(ph)) { err.textContent = 'กรอกเบอร์ให้ถูกต้อง 10 หลัก'; err.classList.remove('hidden'); return; }
-  const existing = await getUser(ph);
-  if (existing) { err.textContent = 'เบอร์นี้มีในระบบแล้ว'; err.classList.remove('hidden'); return; }
+  const fail = msg => { err.textContent = msg; err.classList.remove('hidden'); };
+  const data = {
+    firstName: val('regFirstName'), lastName: val('regLastName'),
+    phoneNumber: val('regPhone').replace(/[\s-]/g, ''), birthDate: val('regBirthDate')
+  };
+  if (!data.firstName || !data.lastName) return fail('กรุณากรอกชื่อ-นามสกุล');
+  if (!/^0\d{9}$/.test(data.phoneNumber)) return fail('กรอกเบอร์ให้ถูกต้อง 10 หลัก');
   err.classList.add('hidden');
+  btn.disabled = true;
   try {
-    await createUser({
-      firstName: fn, lastName: ln, phoneNumber: ph,
-      gender: document.getElementById('regGender').value,
-      birthDate: document.getElementById('regBirthDate').value,
-      email: document.getElementById('regEmail').value,
-      address: document.getElementById('regAddress').value
-    });
+    await registerMember(data);
+    await openScreenFor(currentAuthUser());
     toast('สมัครสมาชิกสำเร็จ! 🎉', 'success');
-    await loadCustomerApp(ph);
-  } catch (e) { err.textContent = 'เกิดข้อผิดพลาด: ' + e.message; err.classList.remove('hidden'); }
+  } catch (e) { fail(e.message); }
+  btn.disabled = false;
 });
 
 /* ═══════════════════════════════════════════════
@@ -1468,67 +1490,83 @@ let adminDataStale = false;
 const pos = initPos({
   root: document.getElementById('atab-pos'),
   toast,
+  getMembers: () => allMembers,
+  getPoints: id => allLedgers.get(id)?.totalPoints || 0,
   onBillsChanged: () => { adminDataStale = true; }
 });
 
+/* Members and points stay live, so someone who just joined can be found at the counter. */
+let allMembers = [];
+let allLedgers = new Map();
+let billCounts = new Map();
+let stopWatching = [];
+function startAdminWatch() {
+  const onError = e => { console.error(e); toast('โหลดรายชื่อสมาชิกไม่สำเร็จ', 'error'); };
+  stopWatching = [
+    watchMembers(list => { allMembers = list; renderCustomerTable(); pos.onMembersChanged(); }, onError),
+    watchLedgers(map => { allLedgers = map; renderCustomerTable(); pos.onMembersChanged(); }, onError)
+  ];
+}
+function stopAdminWatch() {
+  stopWatching.forEach(stop => stop());
+  stopWatching = [];
+  allMembers = []; allLedgers = new Map(); billCounts = new Map();
+}
+
 async function loadAdminData() {
   adminDataStale = false;
-  const users = await getAllUsers();
-  document.getElementById('aStatUsers').textContent = users.length;
-
-  // bills
   const allBills = await getAllBills();
+  billCounts = new Map();
+  for (const b of allBills) if (b.memberId) billCounts.set(b.memberId, (billCounts.get(b.memberId) || 0) + 1);
   const totalSales = allBills.reduce((s, b) => s + (b.totalAmount || 0), 0);
   document.getElementById('aStatOrders').textContent = allBills.length;
   document.getElementById('aStatSales').textContent = fmtMoney(totalSales);
 
-  renderCustomerTable(users);
+  renderCustomerTable();
   await loadAdminPromos();
 }
 
-let _allUsers = [];
-function renderCustomerTable(users) {
-  _allUsers = users;
+function renderCustomerTable() {
+  document.getElementById('aStatUsers').textContent = allMembers.length;
   const tbody = document.getElementById('customerTbody');
-  if (!users.length) { tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">ยังไม่มีสมาชิก</td></tr>`; return; }
-  tbody.innerHTML = users.map(u => `
+  const members = matchMembers(allMembers, document.getElementById('adminSearch').value);
+  if (!members.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--muted)">${allMembers.length ? 'ไม่พบสมาชิก' : 'ยังไม่มีสมาชิก'}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = members.map(m => `
     <tr>
-      <td>${u.firstName} ${u.lastName}</td>
-      <td>${u.phoneNumber}</td>
-      <td><span class="pts-badge" id="ledger_${u.phoneNumber}">…</span></td>
-      <td id="orders_${u.phoneNumber}">…</td>
-      <td><button class="btn-view" data-phone="${u.phoneNumber}">ดูข้อมูล</button></td>
+      <td><div class="member-cell">${avatarHtml(m)}<div>${escapeHtml(fullName(m))}${m.lineName ? `<small>LINE: ${escapeHtml(m.lineName)}</small>` : ''}</div></div></td>
+      <td>${escapeHtml(formatPhone(m.phoneNumber))}</td>
+      <td><span class="pts-badge">${allLedgers.get(m.id)?.totalPoints || 0} แต้ม</span></td>
+      <td>${billCounts.get(m.id) || 0} ครั้ง</td>
+      <td><button class="btn-view" data-id="${escapeHtml(m.id)}" style="min-height:44px;font-size:0.9rem">ดูข้อมูล</button></td>
     </tr>
   `).join('');
-  // async load ledgers
-  users.forEach(async u => {
-    const l = await getLedger(u.phoneNumber);
-    const el = document.getElementById('ledger_' + u.phoneNumber);
-    if (el) el.textContent = (l?.totalPoints || 0) + ' แต้ม';
-    const bills = await getBills(u.phoneNumber);
-    const oel = document.getElementById('orders_' + u.phoneNumber);
-    if (oel) oel.textContent = bills.length + ' ครั้ง';
-  });
   tbody.querySelectorAll('.btn-view').forEach(btn => {
-    btn.addEventListener('click', () => openCustDetail(btn.dataset.phone));
+    btn.addEventListener('click', () => openCustDetail(btn.dataset.id));
   });
 }
+document.getElementById('adminSearch').addEventListener('input', renderCustomerTable);
 
-document.getElementById('adminSearch').addEventListener('input', e => {
-  const q = e.target.value.toLowerCase();
-  const filtered = _allUsers.filter(u =>
-    `${u.firstName} ${u.lastName}`.toLowerCase().includes(q) || u.phoneNumber.includes(q)
-  );
-  renderCustomerTable(filtered);
+document.getElementById('btnChangePhone').addEventListener('click', async () => {
+  const input = prompt('เบอร์ใหม่ 10 หลัก:', detailMember.phoneNumber);
+  if (input === null) return;
+  const phone = input.replace(/[\s-]/g, '');
+  if (!/^0\d{9}$/.test(phone)) { toast('เบอร์ไม่ถูกต้อง', 'error'); return; }
+  try {
+    await changeMemberPhone(detailMember.id, phone);
+    detailMember = { ...detailMember, phoneNumber: phone };
+    document.getElementById('detailPhone').textContent = formatPhone(phone);
+    toast('แก้เบอร์แล้ว', 'success');
+  } catch (e) { toast(e.message, 'error'); }
 });
 
-async function openCustDetail(phone) {
-  detailPhone = phone;
-  const user = _allUsers.find(u => u.phoneNumber === phone);
-  document.getElementById('detailName').textContent = `${user.firstName} ${user.lastName}`;
-  document.getElementById('detailPhone').textContent = phone;
-  const ledger = await getLedger(phone);
-  const bills = await getBills(phone);
+async function openCustDetail(id) {
+  const [member, ledger, bills] = await Promise.all([getMember(id), getLedger(id), getBills(id)]);
+  detailMember = member;
+  document.getElementById('detailName').textContent = fullName(member);
+  document.getElementById('detailPhone').textContent = formatPhone(member.phoneNumber);
   document.getElementById('detailPts').textContent = ledger?.totalPoints || 0;
   const totalAmt = bills.reduce((s, b) => s + (b.totalAmount || 0), 0);
   document.getElementById('detailTotal').textContent = fmtMoney(totalAmt);
@@ -1563,15 +1601,15 @@ async function openCustDetail(phone) {
         const newAmt = prompt('แก้ไขยอดเงิน:', btn.dataset.amt);
         if (!newAmt) return;
         const newNote = prompt('หมายเหตุ:', btn.dataset.note);
-        updateBill(btn.dataset.edit, phone, Number(newAmt), newNote || '').then(() => {
-          toast('แก้ไขสำเร็จ'); openCustDetail(phone);
+        updateBill(btn.dataset.edit, id, Number(newAmt), newNote || '').then(() => {
+          toast('แก้ไขสำเร็จ'); adminDataStale = true; openCustDetail(id);
         });
       });
     });
     container.querySelectorAll('[data-del]').forEach(btn => {
       btn.addEventListener('click', () => {
         if (!confirm('ยกเลิกออเดอร์นี้?')) return;
-        deleteBill(btn.dataset.del, phone).then(() => { toast('ยกเลิกแล้ว'); adminDataStale = true; openCustDetail(phone); });
+        deleteBill(btn.dataset.del, id).then(() => { toast('ยกเลิกแล้ว'); adminDataStale = true; openCustDetail(id); });
       });
     });
   }
@@ -1594,10 +1632,10 @@ document.getElementById('btnSaveOrder').addEventListener('click', async () => {
   const err = document.getElementById('orderErr');
   if (!/^0\d{9}$/.test(phone)) { err.textContent = 'เบอร์ไม่ถูกต้อง'; err.classList.remove('hidden'); return; }
   if (!amount || amount <= 0) { err.textContent = 'กรอกยอดเงิน'; err.classList.remove('hidden'); return; }
-  const user = await getUser(phone);
-  if (!user) { err.textContent = 'ไม่พบสมาชิกเบอร์นี้'; err.classList.remove('hidden'); return; }
+  const member = await findMemberByPhone(phone);
+  if (!member) { err.textContent = 'ไม่พบสมาชิกเบอร์นี้'; err.classList.remove('hidden'); return; }
   err.classList.add('hidden');
-  const { pointsEarned } = await addBill(phone, amount, note);
+  const { pointsEarned } = await addBill(member, amount, note);
   toast(`บันทึกสำเร็จ! +${pointsEarned} แต้ม`, 'success');
   hideModal('addOrderModal');
   document.getElementById('orderPhone').value = '';
@@ -1620,8 +1658,8 @@ async function loadAdminPromos() {
     div.innerHTML = `
       <div class="top">
         <div>
-          <div class="name">${p.icon || '🎁'} ${p.name}</div>
-          <div class="meta">${p.description || ''} · ${p.pointsCost} แต้ม</div>
+          <div class="name">${escapeHtml(p.icon || '🎁')} ${escapeHtml(p.name)}</div>
+          <div class="meta">${escapeHtml(p.description)} · ${p.pointsCost} แต้ม</div>
           <div class="pool-bar-wrap">
             <div class="pool-bar-bg"><div class="pool-bar-fill" style="width:${pct}%"></div></div>
             <div class="pool-info"><span>โค้ดคงเหลือ ${stats.available}/${stats.total}</span><span>${Math.round(pct)}%</span></div>
@@ -1630,7 +1668,7 @@ async function loadAdminPromos() {
       </div>
       <div class="actions">
         <button class="btn-sm" data-edit="${p.id}">แก้ไข</button>
-        <button class="btn-sm" data-pool="${p.id}" data-name="${p.name}">+ โค้ด</button>
+        <button class="btn-sm" data-pool="${p.id}" data-name="${escapeHtml(p.name)}">+ โค้ด</button>
         <button class="btn-sm danger" data-del="${p.id}">ลบ</button>
       </div>
     `;
@@ -1759,7 +1797,7 @@ window.showQRModal = async function(code) {
       correctLevel: QRCodeLib.CorrectLevel.M
     });
   } catch (e) {
-    canvas.innerHTML = `<div style="padding:20px;color:var(--muted);font-size:0.82rem">ไม่สามารถสร้าง QR ได้<br>โค้ด: ${code}</div>`;
+    canvas.innerHTML = `<div style="padding:20px;color:var(--muted);font-size:0.82rem">ไม่สามารถสร้าง QR ได้<br>โค้ด: ${escapeHtml(code)}</div>`;
   }
 };
 document.getElementById('closeQrModal').addEventListener('click', () => {
@@ -1815,7 +1853,7 @@ async function doVerifyCode(code) {
     }
     currentVerifyRedemption = r;
     document.getElementById('vrPromoName').textContent = r.itemName || '—';
-    document.getElementById('vrCustomer').textContent = r.phoneNumber || '—';
+    document.getElementById('vrCustomer').textContent = [r.memberName, r.phoneNumber].filter(Boolean).join(' · ') || '—';
     document.getElementById('vrCode').textContent = r.code;
     document.getElementById('vrDate').textContent = fmtDate(r.redeemedAt);
 
@@ -1916,11 +1954,6 @@ async function stopScan() {
 }
 document.getElementById('btnStopScan').addEventListener('click', stopScan);
 
-/* ══ INIT ═══════════════════════════════════════ */
-(async () => {
-  await loadCatalog();     // โหลด JSON ทั้งหมดก่อน
-  showScreen('screen-landing');
-})();
 </script>
 </body>
 </html>

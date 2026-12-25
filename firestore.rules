@@ -1,12 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{phone}       { allow read, write: if true; }
-    match /pointsLedger/{phone}{ allow read, write: if true; }
-    match /purchaseBills/{id}  { allow read: if true; allow write: if request.auth != null; }
-    match /redemptions/{id}    { allow read, write: if true; }
-    match /authLogs/{id}       { allow create: if true; allow read, update, delete: if false; }
-    match /promoItems/{id}     { allow read, write: if true; }
-    match /promoItems/{id}/codePool/{codeId} { allow read, write: if true; }
+    // Admins are listed in admins/{uid}, added by hand in the Firebase console.
+    // Being signed in is not enough: customers sign in too, through LINE.
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Registration and redemption write through Netlify Functions, which bypass these rules.
+    match /admins/{uid}       { allow get: if isMe(uid); }
+    match /members/{uid}      { allow get: if isMe(uid) || isAdmin(); allow list, write: if isAdmin(); }
+    match /pointsLedger/{uid} { allow get: if isMe(uid) || isAdmin(); allow list, write: if isAdmin(); }
+    match /purchaseBills/{id} { allow read: if isMe(resource.data.get('memberId', '')) || isAdmin(); allow write: if isAdmin(); }
+    match /redemptions/{id}   { allow read: if isMe(resource.data.get('memberId', '')) || isAdmin(); allow write: if isAdmin(); }
+    match /promoItems/{id}    { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /promoItems/{id}/codePool/{codeId} { allow read, write: if isAdmin(); }
+    match /phones/{phone}     { allow read, write: if isAdmin(); }
+
+    // Records from before LINE login
+    match /users/{phone}      { allow read, write: if isAdmin(); }
+    match /authLogs/{id}      { allow read: if isAdmin(); }
   }
 }

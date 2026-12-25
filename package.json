@@ -1,0 +1,14 @@
+{
+  "name": "jongtaweesuk-shop",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/generate-firebase-config.mjs && node scripts/build.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}
