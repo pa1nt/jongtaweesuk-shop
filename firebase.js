@@ -3,13 +3,14 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, where, getDocs, runTransaction, serverTimestamp, orderBy, limit
+  collection, query, where, getDocs, onSnapshot, runTransaction, serverTimestamp, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
-  getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+  getAuth, signInWithEmailAndPassword, signInWithCustomToken, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { isBillActive } from "./pos-data.js";
+import { fullName } from "./members.js";
 
 // ─── Firebase Config ───────────────────────────────────────────────────────
 // Values come from Netlify environment variables, injected at build time
@@ -27,55 +28,96 @@ export const BAHT_PER_POINT = 300;
 export async function adminLogin(email, password) {
   return signInWithEmailAndPassword(auth, email, password);
 }
-export async function adminLogout() {
+export async function logout() {
   return signOut(auth);
 }
-export function onAdminAuthChange(cb) {
+export function onAuthChange(cb) {
   return onAuthStateChanged(auth, cb);
 }
+export async function isAdmin(uid) {
+  return (await getDoc(doc(db, "admins", uid))).exists();
+}
+export const currentAuthUser = () => auth.currentUser;
+export const isLineUser = user => user.uid.startsWith("line_");
 
-// ─── Users ─────────────────────────────────────────────────────────────────
-export async function getUser(phone) {
-  const snap = await getDoc(doc(db, "users", phone));
-  return snap.exists() ? snap.data() : null;
+// Netlify Functions do what the browser must not be trusted with.
+async function callFunction(name, body) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+  const res = await fetch(`/.netlify/functions/${name}`, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "ระบบขัดข้อง กรุณาลองอีกครั้ง");
+  return data;
 }
-export async function createUser(userData) {
-  const phone = userData.phoneNumber;
-  await setDoc(doc(db, "users", phone), { ...userData, createdAt: serverTimestamp() });
-  // counts bills recorded with this phone before the customer registered
-  await recalcLedger(phone);
+export async function lineSignIn(idToken) {
+  const { token } = await callFunction("line-login", { idToken });
+  return signInWithCustomToken(auth, token);
 }
-export async function getAllUsers() {
-  const snap = await getDocs(collection(db, "users"));
-  return snap.docs.map(d => d.data());
+
+// ─── Members ───────────────────────────────────────────────────────────────
+const toMember = d => ({ id: d.id, ...d.data() });
+
+export async function registerMember(data) {
+  return callFunction("register", data);
+}
+export async function getMember(id) {
+  const snap = await getDoc(doc(db, "members", id));
+  return snap.exists() ? toMember(snap) : null;
+}
+export async function findMemberByPhone(phone) {
+  const snap = await getDoc(doc(db, "phones", phone));
+  return snap.exists() ? getMember(snap.data().memberId) : null;
+}
+// Live lists for the admin page. Both return a function that stops watching.
+export function watchMembers(cb, onError) {
+  return onSnapshot(collection(db, "members"), snap => cb(snap.docs.map(toMember)), onError);
+}
+export function watchLedgers(cb, onError) {
+  return onSnapshot(collection(db, "pointsLedger"), snap => cb(new Map(snap.docs.map(d => [d.id, d.data()]))), onError);
+}
+export async function changeMemberPhone(id, phone) {
+  await runTransaction(db, async tx => {
+    const memberRef = doc(db, "members", id);
+    const phoneRef = doc(db, "phones", phone);
+    const member = await tx.get(memberRef);
+    const owner = await tx.get(phoneRef);
+    if (owner.exists() && owner.data().memberId !== id) throw new Error("เบอร์นี้มีสมาชิกอื่นใช้แล้ว");
+    const old = member.data().phoneNumber;
+    if (old === phone) return;
+    tx.delete(doc(db, "phones", old));
+    tx.set(phoneRef, { memberId: id });
+    tx.update(memberRef, { phoneNumber: phone });
+  });
 }
 
 // ─── Points Ledger ─────────────────────────────────────────────────────────
-export async function getLedger(phone) {
-  const snap = await getDoc(doc(db, "pointsLedger", phone));
+export async function getLedger(memberId) {
+  const snap = await getDoc(doc(db, "pointsLedger", memberId));
   return snap.exists() ? snap.data() : { totalPoints: 0, pointsSpent: 0 };
 }
 
-export async function recalcLedger(phone) {
+export async function recalcLedger(memberId) {
   // recalc from bills
-  const snap = await getDocs(query(collection(db, "purchaseBills"), where("phoneNumber", "==", phone)));
-  const bills = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isBillActive);
+  const bills = await getBills(memberId);
   const spendPoints = bills.reduce((sum, b) => sum + (b.pointsEarned || 0), 0);
 
   // calc redeemed points
-  const redSnap = await getDocs(query(collection(db, "redemptions"), where("phoneNumber", "==", phone)));
-  const pointsSpent = redSnap.docs.reduce((sum, d) => sum + (d.data().pointsCost || 0), 0);
+  const redemptions = await getRedemptions(memberId);
+  const pointsSpent = redemptions.reduce((sum, r) => sum + (r.pointsCost || 0), 0);
 
   const totalPoints = spendPoints - pointsSpent;
-  await setDoc(doc(db, "pointsLedger", phone), { totalPoints, pointsSpent, spendPoints, updatedAt: serverTimestamp() });
+  await setDoc(doc(db, "pointsLedger", memberId), { totalPoints, pointsSpent, spendPoints, updatedAt: serverTimestamp() });
   return { totalPoints, pointsSpent, spendPoints };
 }
 
 // ─── Bills ─────────────────────────────────────────────────────────────────
-export async function addBill(phone, totalAmount, note = "") {
+export async function addBill(member, totalAmount, note = "") {
   const pointsEarned = Math.floor(totalAmount / BAHT_PER_POINT);
   const ref = await addDoc(collection(db, "purchaseBills"), {
-    phoneNumber: phone,
+    memberId: member.id,
+    phoneNumber: member.phoneNumber,
+    customerType: "member",
+    customerName: fullName(member),
     totalAmount,
     pointsEarned,
     note,
@@ -83,29 +125,29 @@ export async function addBill(phone, totalAmount, note = "") {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
-  await recalcLedger(phone);
+  await recalcLedger(member.id);
   return { id: ref.id, pointsEarned };
 }
-export async function getBills(phone) {
-  const snap = await getDocs(query(collection(db, "purchaseBills"), where("phoneNumber", "==", phone)));
+export async function getBills(memberId) {
+  const snap = await getDocs(query(collection(db, "purchaseBills"), where("memberId", "==", memberId)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isBillActive).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 }
-export async function deleteBill(billId, phone) {
+export async function deleteBill(billId, memberId) {
   // cancel instead of erase, so the record can be reviewed and restored
-  return setBillActive(billId, phone, false);
+  return setBillActive(billId, memberId, false);
 }
-export async function updateBill(billId, phone, totalAmount, note) {
+export async function updateBill(billId, memberId, totalAmount, note) {
   const pointsEarned = Math.floor(totalAmount / BAHT_PER_POINT);
   await updateDoc(doc(db, "purchaseBills", billId), { totalAmount, pointsEarned, note, updatedAt: serverTimestamp() });
-  await recalcLedger(phone);
+  await recalcLedger(memberId);
 }
 
 // ─── POS Bills ─────────────────────────────────────────────────────────────
-// Recalculates points for registered phones only. Returns the new ledgers.
-async function syncLedgers(phones) {
+// Returns the new ledgers. Bills without a member earn no points.
+async function syncLedgers(memberIds) {
   const ledgers = [];
-  for (const phone of new Set(phones)) {
-    if (phone && await getUser(phone)) ledgers.push(await recalcLedger(phone));
+  for (const id of new Set(memberIds)) {
+    if (id) ledgers.push(await recalcLedger(id));
   }
   return ledgers;
 }
@@ -113,20 +155,20 @@ export function newBillId() {
   return doc(collection(db, "purchaseBills")).id;
 }
 // The caller keeps the same id when retrying, so a retry never creates a second bill.
-// phones: every number this bill has been saved under, so none keeps stale points.
-export async function savePosBill(id, bill, phones) {
+// memberIds: every member this bill has been saved under, so none keeps stale points.
+export async function savePosBill(id, bill, memberIds) {
   await setDoc(doc(db, "purchaseBills", id), {
     ...bill, source: "pos", isActive: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   });
-  return syncLedgers(phones);
+  return syncLedgers(memberIds);
 }
-export async function updatePosBill(id, bill, phones) {
+export async function updatePosBill(id, bill, memberIds) {
   await updateDoc(doc(db, "purchaseBills", id), { ...bill, source: "pos", updatedAt: serverTimestamp() });
-  return syncLedgers(phones);
+  return syncLedgers(memberIds);
 }
-export async function setBillActive(id, phone, isActive) {
+export async function setBillActive(id, memberId, isActive) {
   await updateDoc(doc(db, "purchaseBills", id), { isActive, updatedAt: serverTimestamp() });
-  return syncLedgers([phone]);
+  return syncLedgers([memberId]);
 }
 // Includes cancelled bills.
 export async function getBillsByDateRange(start, end) {
@@ -169,33 +211,11 @@ export async function getCodePoolStats(itemId) {
 }
 
 // ─── Redeem ────────────────────────────────────────────────────────────────
-export async function redeemPromo(phone, promoItem) {
-  const { id: itemId, pointsCost, name } = promoItem;
-  const ledgerRef = doc(db, "pointsLedger", phone);
-  const codeColRef = collection(db, "promoItems", itemId, "codePool");
-
-  return runTransaction(db, async (tx) => {
-    const ledger = await tx.get(ledgerRef);
-    const currentPoints = ledger.data()?.totalPoints || 0;
-    if (currentPoints < pointsCost) throw new Error("แต้มไม่เพียงพอ");
-
-    const codeSnap = await getDocs(query(codeColRef, where("used", "==", false), limit(1)));
-    if (codeSnap.empty) throw new Error("โค้ดหมดแล้ว กรุณาติดต่อร้านค้า");
-
-    const codeDoc = codeSnap.docs[0];
-    tx.update(codeDoc.ref, { used: true, usedAt: serverTimestamp(), usedBy: phone });
-    tx.update(ledgerRef, { totalPoints: currentPoints - pointsCost, pointsSpent: (ledger.data()?.pointsSpent || 0) + pointsCost });
-
-    const redemptionRef = doc(collection(db, "redemptions"));
-    tx.set(redemptionRef, {
-      phoneNumber: phone, itemId, itemName: name, pointsCost,
-      code: codeDoc.data().code, redeemedAt: serverTimestamp()
-    });
-    return codeDoc.data().code;
-  });
+export async function redeemPromo(itemId) {
+  return (await callFunction("redeem", { itemId })).code;
 }
-export async function getRedemptions(phone) {
-  const snap = await getDocs(query(collection(db, "redemptions"), where("phoneNumber", "==", phone)));
+export async function getRedemptions(memberId) {
+  const snap = await getDocs(query(collection(db, "redemptions"), where("memberId", "==", memberId)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.redeemedAt?.seconds || 0) - (a.redeemedAt?.seconds || 0));
 }
 
@@ -211,11 +231,6 @@ export async function activateRedemption(redemptionId) {
     activated: true,
     activatedAt: serverTimestamp()
   });
-}
-
-// ─── Auth Log ──────────────────────────────────────────────────────────────
-export async function writeAuthLog(phone, action) {
-  await addDoc(collection(db, "authLogs"), { phone, action, ts: serverTimestamp() });
 }
 
 // ─── Catalog (static — from HTML mockups) ──────────────────────────────────
