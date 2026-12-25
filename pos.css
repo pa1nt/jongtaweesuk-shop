@@ -1,0 +1,131 @@
+/* pos.css — in-store sales tab. Sized for touch on a tablet: main buttons >= 64px, others >= 56px. */
+@media (min-width: 700px) {
+  .admin-tab-btn { min-height: 56px; font-size: 1.05rem; padding: 10px 24px; }
+  .btn-logout { min-height: 48px; font-size: 1rem; padding: 6px 20px; }
+}
+.admin-tabs { overflow-x: auto; scrollbar-width: none; }
+.admin-tab-btn { white-space: nowrap; }
+
+#atab-pos { --pos-top: 130px; font-size: 1rem; }
+#atab-pos button {
+  min-height: 56px; min-width: 56px; padding: 8px 14px; border-radius: var(--radius);
+  border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 1.05rem; font-weight: 500; touch-action: manipulation; user-select: none;
+}
+#atab-pos button:active { background: var(--blue-lt); }
+#atab-pos button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#atab-pos button:disabled { opacity: 0.4; cursor: not-allowed; }
+#atab-pos button.active { background: var(--blue); border-color: var(--blue); color: white; }
+#atab-pos .busy { pointer-events: none; opacity: 0.6; }
+
+.pos-views { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.pos-input {
+  width: 100%; min-height: 56px; padding: 8px 14px; border-radius: var(--radius);
+  border: 1.5px solid var(--border); background: white; color: var(--text); font-size: 1.15rem; outline: none;
+}
+.pos-input:focus { border-color: var(--blue); }
+.pos-label { display: block; margin: 14px 0 6px; color: var(--text-soft); }
+.pos-empty { padding: 28px 12px; text-align: center; color: var(--text-soft); }
+
+/* Sell: stacked in portrait, two columns in landscape */
+.pos-sell { display: grid; gap: 16px; padding-bottom: 100px; }
+.pos-picker { min-width: 0; }
+.pos-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+#atab-pos .pos-cats button { min-height: 64px; font-size: 1.1rem; padding: 8px 4px; }
+.pos-prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+#atab-pos .pos-prices button { min-height: 76px; font-size: 1.5rem; position: relative; }
+.pos-count {
+  position: absolute; top: 6px; right: 6px; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 99px;
+  background: var(--blue); color: white; font-size: 1rem; line-height: 28px; text-align: center;
+}
+.pos-group { margin: 14px 0 8px; font-weight: 600; font-size: 1.1rem; }
+.pos-group:first-child { margin-top: 0; }
+.pos-group span { font-weight: 400; font-size: 1rem; color: var(--text-soft); }
+.pos-services { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+#atab-pos .pos-services button {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 104px; padding: 12px 14px; position: relative;
+}
+.pos-s-name { padding-right: 30px; }
+.pos-s-hint { font-size: 1rem; font-weight: 400; color: var(--text-soft); }
+.pos-s-price { margin-top: auto; font-size: 1.3rem; }
+
+.pos-pad { max-width: 460px; margin: 0 auto; }
+.pos-pad-label { text-align: center; color: var(--text-soft); }
+.pos-pad-value { text-align: center; font-size: 2.4rem; font-weight: 600; line-height: 1.2; margin-bottom: 6px; }
+.pos-pad-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#atab-pos .pos-pad-keys button { min-height: 68px; font-size: 1.5rem; }
+#atab-pos .pos-pad-add, #atab-pos .pos-save { min-height: 68px; background: var(--blue); border-color: var(--blue); color: white; font-size: 1.25rem; }
+#atab-pos .pos-pad-add { width: 100%; margin-top: 10px; }
+
+.pos-bill { background: white; border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+.pos-bill-body { padding: 14px 16px; }
+.pos-bill-body > .pos-label:first-of-type { margin-top: 0; }
+.pos-editing { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--gold-lt); border: 1.5px solid var(--gold); border-radius: var(--radius); padding: 8px 8px 8px 14px; margin-bottom: 12px; }
+.pos-editing button { flex-shrink: 0; }
+.pos-notice { background: #FDECEE; color: #8B2A36; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+.pos-customer { padding: 8px 2px; color: var(--text-soft); min-height: 40px; }
+.pos-customer[data-status="member"] { color: #1B6B3A; }
+.pos-customer[data-status="error"], .pos-customer[data-status="partial"] { color: #8B2A36; }
+.pos-line { border-top: 1px solid var(--border); padding: 12px 0; }
+.pos-line-top { display: flex; justify-content: space-between; gap: 10px; }
+.pos-line-name { font-weight: 600; }
+.pos-line-unit { color: var(--text-soft); }
+.pos-line-total { font-size: 1.2rem; font-weight: 600; }
+.pos-line-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#atab-pos .pos-line-actions button { padding: 4px 12px; }
+#atab-pos .pos-line-actions button[data-line="minus"], #atab-pos .pos-line-actions button[data-line="plus"] { font-size: 1.6rem; }
+.pos-qty { min-width: 36px; text-align: center; font-size: 1.25rem; font-weight: 600; }
+#atab-pos .pos-remove { margin-left: auto; color: #B03A48; }
+#atab-pos .pos-ti { font-size: 1rem; }
+.pos-discount { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; }
+.pos-sums { margin: 14px 0; display: grid; gap: 4px; }
+.pos-sums > div { display: flex; justify-content: space-between; font-size: 1.1rem; }
+#atab-pos .pos-clear { width: 100%; color: #B03A48; }
+.pos-footer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: white; border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 16px rgba(26,42,63,0.12); padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 18px;
+}
+.pos-footer > div { min-width: 96px; }
+.pos-total { font-size: 1.8rem; font-weight: 600; line-height: 1.2; }
+.pos-points { color: var(--text-soft); }
+#atab-pos .pos-save { flex: 1; }
+
+@media (min-width: 600px) { .pos-cats { grid-template-columns: repeat(6, 1fr); } }
+@media (min-width: 900px) and (orientation: landscape) {
+  /* one-row header, then both columns scroll on their own so total + save stay visible */
+  .admin-header { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; padding: 4px 20px 0; }
+  .admin-header-top { margin-bottom: 0; gap: 20px; }
+  #screen-admin:has(#atab-pos.active) { padding-bottom: 0; }
+  #atab-pos { padding: 10px 16px; }
+  .pos-views { margin-bottom: 10px; }
+  .pos-sell { grid-template-columns: minmax(0, 1fr) 420px; padding-bottom: 0; height: calc(100dvh - var(--pos-top) - 86px); min-height: 380px; }
+  .pos-picker { overflow-y: auto; min-height: 0; }
+  .pos-cats { grid-template-columns: repeat(3, 1fr); }
+  .pos-bill { display: flex; flex-direction: column; min-height: 0; }
+  .pos-bill-body { flex: 1; overflow-y: auto; min-height: 0; }
+  .pos-footer { position: static; box-shadow: none; border-radius: 0 0 var(--radius) var(--radius); }
+}
+@media (min-width: 1200px) and (orientation: landscape) { .pos-cats { grid-template-columns: repeat(6, 1fr); } }
+
+/* Bills */
+.pos-history { max-width: 900px; margin: 0 auto; }
+.pos-daybar { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; margin-bottom: 10px; }
+.pos-daysum { display: flex; justify-content: space-between; padding: 14px 4px; font-size: 1.2rem; }
+.pos-billlist { display: grid; gap: 10px; }
+.pos-card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+#atab-pos .pos-card-head { width: 100%; min-height: 72px; border: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; padding: 10px 16px; }
+.pos-card-head small { display: block; font-size: 1rem; font-weight: 400; color: var(--text-soft); }
+.pos-card-total { font-size: 1.3rem; font-weight: 600; }
+.pos-card.cancelled .pos-card-total { text-decoration: line-through; color: var(--text-soft); }
+.pos-card-body { padding: 0 16px 16px; }
+.pos-row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.pos-card-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 10px; }
+#atab-pos .danger { color: #B03A48; border-color: #E3B5BB; }
+
+.pos-confirm .modal-box { max-width: 460px; }
+.pos-confirm-text { font-size: 1.25rem; white-space: pre-line; margin-bottom: 24px; text-align: center; }
+.pos-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#atab-pos .pos-confirm-actions button { min-height: 68px; font-size: 1.2rem; }
+#atab-pos .pos-confirm-actions [data-confirm="yes"] { background: var(--blue); border-color: var(--blue); color: white; }
+.pos-confirm-actions.single { grid-template-columns: 1fr; }
